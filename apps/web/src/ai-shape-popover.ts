@@ -36,6 +36,21 @@ export function noteText(answer: string, limit = 400) {
 }
 
 const NARROW = '(max-width: 640px)';
+const SIZE_KEY = 'zoomflow.ai-ask-size.v1';
+/** Smallest size the card can be dragged to; the window caps the largest. */
+export const MIN_SIZE = { width: 300, height: 220 };
+
+export type CardSize = { width?: number; height?: number };
+
+/** Keep a dragged size within the minimum and the window, dropping values that are not sizes. */
+export function clampSize(size: CardSize, viewport: { width: number; height: number }): CardSize {
+  const fit = (value: number | undefined, min: number, max: number) =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.round(Math.max(min, Math.min(max, value))) : undefined;
+  return {
+    width: fit(size.width, MIN_SIZE.width, Math.max(MIN_SIZE.width, viewport.width - 16)),
+    height: fit(size.height, MIN_SIZE.height, Math.max(MIN_SIZE.height, viewport.height - 16)),
+  };
+}
 
 /** A card beside a shape or connection where the reader asks the AI about it, with the whole diagram as context. */
 export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAiHost) {
@@ -64,7 +79,8 @@ export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAi
     <div class="ai-ask-footer">
       <button type="button" class="ai-ask-clear button-quiet">Clear thread</button>
       <button type="button" class="ai-ask-handoff button-quiet">Open in AI panel</button>
-    </div>`;
+    </div>
+    <button type="button" class="ai-ask-resize" aria-label="Resize card: arrow keys change its size, Home resets it" title="Drag to resize · double-click to reset"></button>`;
   const q = <T extends HTMLElement>(selector: string) => card.querySelector<T>(selector)!;
   const title = q<HTMLHeadingElement>('.ai-ask-title');
   title.id = scope.id('ai-ask-title');
@@ -80,6 +96,7 @@ export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAi
   const elapsed = q('.ai-ask-elapsed');
   const clear = q<HTMLButtonElement>('.ai-ask-clear');
   const handoff = q<HTMLButtonElement>('.ai-ask-handoff');
+  const grip = q<HTMLButtonElement>('.ai-ask-resize');
   scope.root.append(card);
 
   let target: AskTarget | undefined;
@@ -119,7 +136,10 @@ export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAi
     let left = box.right + gap;
     if (left + width > innerWidth - 8) left = box.left - gap - width;
     let top = box.top;
-    if (left < 8) { left = box.left; top = box.bottom + gap; }
+    let grow: 'left' | 'right' = left < box.left ? 'left' : 'right';
+    if (left < 8) { left = box.left; top = box.bottom + gap; grow = 'right'; }
+    // The resize grip goes on the corner away from the shape, which is the side the card grows toward.
+    card.dataset.grow = grow;
     card.style.left = `${Math.max(8, Math.min(left, innerWidth - width - 8))}px`;
     card.style.top = `${Math.max(8, Math.min(top, innerHeight - height - 8))}px`;
   }
@@ -305,14 +325,79 @@ export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAi
   // The board on view moves under the card as the reader pans and zooms; the card follows its shape.
   stage.addEventListener('zf-viewportchange', place, { capture: true });
   addEventListener('resize', place);
+  // The reader can drag the card bigger to read long answers; the size is remembered for every card.
+  let size: CardSize = {};
+  function applySize(next: CardSize) {
+    size = clampSize(next, { width: innerWidth, height: innerHeight });
+    for (const [property, value] of [['--ai-ask-width', size.width], ['--ai-ask-height', size.height]] as const) {
+      if (value === undefined) card.style.removeProperty(property); else card.style.setProperty(property, `${value}px`);
+    }
+  }
+  function saveSize() {
+    try {
+      if (size.width === undefined && size.height === undefined) localStorage.removeItem(SIZE_KEY);
+      else localStorage.setItem(SIZE_KEY, JSON.stringify(size));
+    } catch { /* Resizing works without storage. */ }
+  }
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(SIZE_KEY) ?? 'null');
+    if (saved && typeof saved === 'object') applySize(saved as CardSize);
+  } catch { /* Start from the default size. */ }
+  function resetSize() { applySize({}); saveSize(); }
+  let drag: { pointer: number; x: number; y: number; width: number; height: number; moved?: boolean } | undefined;
+  grip.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || drag) return;
+    event.preventDefault();
+    const box = card.getBoundingClientRect();
+    drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, width: box.width, height: box.height };
+    grip.setPointerCapture(event.pointerId);
+  });
+  grip.addEventListener('pointermove', event => {
+    if (drag?.pointer !== event.pointerId) return;
+    const dx = (event.clientX - drag.x) * (card.dataset.grow === 'left' ? -1 : 1);
+    drag.moved = true;
+    applySize({ width: drag.width + dx, height: drag.height + event.clientY - drag.y });
+  });
+  function finishDrag() {
+    if (!drag) return;
+    const { pointer, moved } = drag;
+    drag = undefined;
+    if (grip.hasPointerCapture(pointer)) grip.releasePointerCapture(pointer);
+    if (moved) saveSize();
+  }
+  grip.addEventListener('pointerup', finishDrag);
+  grip.addEventListener('pointercancel', finishDrag);
+  grip.addEventListener('lostpointercapture', finishDrag);
+  grip.addEventListener('dblclick', resetSize);
+  grip.addEventListener('keydown', event => {
+    const step = event.shiftKey ? 80 : 20;
+    const box = card.getBoundingClientRect();
+    // Arrows move the grip's corner: toward the outside makes the card bigger.
+    const outward = card.dataset.grow === 'left' ? -1 : 1;
+    const change: Record<string, CardSize> = {
+      ArrowRight: { width: box.width + step * outward },
+      ArrowLeft: { width: box.width - step * outward },
+      ArrowDown: { height: box.height + step },
+      ArrowUp: { height: box.height - step },
+    };
+    if (event.key === 'Home') { event.preventDefault(); resetSize(); return; }
+    const next = change[event.key];
+    if (!next) return;
+    event.preventDefault();
+    applySize({ ...size, ...next });
+    saveSize();
+  });
+
   // Answers make the card taller; keep it on screen as it grows.
   const resize = new ResizeObserver(() => place());
   resize.observe(card);
 
   function close(restore = true) {
     if (card.hidden) return;
+    finishDrag();
     active?.abort();
     card.hidden = true;
+    scope.root.removeAttribute('data-asking');
     proposals.clear();
     target = undefined;
     if (restore && returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
@@ -338,6 +423,7 @@ export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAi
       renderStarters(kind);
       render();
       card.hidden = false;
+      scope.root.setAttribute('data-asking', '');
       place();
       prompt.focus({ preventScroll: true });
       void checkReady();

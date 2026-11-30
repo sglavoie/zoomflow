@@ -103,3 +103,71 @@ test('Ask AI explains a static build without an AI endpoint', async ({ page }) =
   await expect(card.getByRole('button', { name: 'Ask', exact: true })).toBeDisabled();
   await expect(card.getByRole('button', { name: 'Explain this' })).toBeDisabled();
 });
+
+test('The Ask AI card resizes from its outer corner and remembers the size', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/'); await previewReady(page);
+  await source(page).fill('cart: Cart\npay: Pay\ncart -> pay'); await previewReady(page);
+  const pay = page.locator('#viewer [data-shape-id="pay"]');
+  await pay.focus();
+  await page.keyboard.press('a');
+  const card = page.getByRole('dialog', { name: 'Ask about “Pay”' });
+  await expect(card).toBeVisible();
+  const before = (await card.boundingBox())!;
+  const grip = card.getByRole('button', { name: /^Resize card/ });
+  const handle = (await grip.boundingBox())!;
+  const grow = await card.getAttribute('data-grow');
+  const dx = grow === 'left' ? -160 : 160;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + dx, handle.y + handle.height / 2 + 200, { steps: 5 });
+  await page.mouse.up();
+  const after = (await card.boundingBox())!;
+  expect(after.width).toBeCloseTo(before.width + 160, -1);
+  expect(after.height).toBeCloseTo(before.height + 200, -1);
+  // The card still stays beside the shape, not over it.
+  const shapeBox = (await pay.boundingBox())!;
+  expect(after.x >= shapeBox.x + shapeBox.width || after.x + after.width <= shapeBox.x || after.y >= shapeBox.y + shapeBox.height).toBe(true);
+
+  // The size carries over to the next card, and the keyboard resizes it too.
+  await page.keyboard.press('Escape');
+  await page.locator('#viewer [data-shape-id="cart"]').focus();
+  await page.keyboard.press('a');
+  const cart = page.getByRole('dialog', { name: 'Ask about “Cart”' });
+  await expect.poll(async () => Math.round((await cart.boundingBox())!.width)).toBe(Math.round(after.width));
+  await cart.getByRole('button', { name: /^Resize card/ }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(async () => Math.round((await cart.boundingBox())!.height)).toBe(Math.round(after.height) + 20);
+  await page.keyboard.press('Home');
+  await expect.poll(async () => Math.round((await cart.boundingBox())!.width)).toBe(Math.round(before.width));
+});
+
+test('The Ask AI card hides the selection bar and shape menus open above it', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/'); await previewReady(page);
+  await source(page).fill('cart: Cart\npay: Pay\ncart -> pay'); await previewReady(page);
+  const pay = page.locator('#viewer [data-shape-id="pay"]');
+  await pay.click();
+  const more = page.getByRole('button', { name: 'More shape actions' });
+  await expect(more).toBeVisible();
+  await pay.focus();
+  await page.keyboard.press('a');
+  const card = page.getByRole('dialog', { name: 'Ask about “Pay”' });
+  await expect(card).toBeVisible();
+  await expect(more).toBeHidden();
+
+  // A right-click still opens the shape's menu, drawn over the card rather than under it.
+  await pay.click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Actions for Pay' });
+  await expect(menu).toBeVisible();
+  const box = (await menu.boundingBox())!;
+  const onTop = await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('.board-menu')),
+    { x: box.x + box.width - 10, y: box.y + box.height / 2 });
+  expect(onTop).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  await card.getByRole('button', { name: 'Close' }).click();
+  await expect(card).toBeHidden();
+  await expect(more).toBeVisible();
+});

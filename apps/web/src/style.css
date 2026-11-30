@@ -652,7 +652,8 @@ header > strong {
 }
 .board-menu {
   position: fixed;
-  z-index: var(--z-popover);
+  /* A menu is short-lived, so it opens over the Ask AI card too. */
+  z-index: calc(var(--z-popover) + 1);
   display: grid;
   width: max-content;
   max-width: min(320px, calc(100vw - 16px));
@@ -3245,11 +3246,14 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
 .ai-ask {
   position: fixed;
   z-index: var(--z-popover);
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto auto auto;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
-  width: min(380px, calc(100vw - 16px));
-  max-height: min(560px, calc(100dvh - 16px));
+  box-sizing: border-box;
+  /* A size the reader dragged to replaces the defaults; the card always fits the window. */
+  width: min(var(--ai-ask-width, 380px), calc(100vw - 16px));
+  height: var(--ai-ask-height, auto);
+  max-height: min(var(--ai-ask-height, 560px), calc(100dvh - 16px));
   padding: var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
@@ -3260,6 +3264,11 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
 }
 .ai-ask[hidden] {
   display: none;
+}
+/* While the card is open it is the shape's place for actions; the selection bar beside the shape would
+   only compete with it. Visibility keeps the bar's size, so it is placed correctly when the card closes. */
+[data-asking] :is(.board-selection, .canvas-add) {
+  visibility: hidden !important;
 }
 .ai-ask-header {
   display: flex;
@@ -3287,6 +3296,8 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
 }
 .ai-ask-thread {
   display: grid;
+  flex: 1 1 auto;
+  align-content: start;
   gap: var(--space-3);
   min-height: 0;
   overflow-y: auto;
@@ -3369,6 +3380,8 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
   font-size: var(--font-size-sm);
 }
 .ai-ask-starters {
+  /* With no thread yet, extra height sits above the questions so the form stays at the bottom. */
+  margin-top: auto;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -3443,10 +3456,59 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
 .ai-ask-footer .ai-ask-handoff {
   margin-left: auto;
 }
+/* Drag the outer corner to resize; it sits on the side away from the shape, so the card grows away from it. */
+.ai-ask-resize {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 12px 0;
+  background: none;
+  color: var(--muted);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.ai-ask-resize::before {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  background: linear-gradient(135deg, transparent 45%, currentColor 45%, currentColor 55%, transparent 55%, transparent 70%, currentColor 70%, currentColor 80%, transparent 80%);
+  opacity: 0.7;
+}
+.ai-ask-resize:hover::before,
+.ai-ask-resize:focus-visible::before {
+  opacity: 1;
+}
+.ai-ask-resize:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.ai-ask[data-grow="left"] .ai-ask-resize {
+  right: auto;
+  left: 0;
+  border-radius: 0 0 0 12px;
+  cursor: nesw-resize;
+}
+.ai-ask[data-grow="left"] .ai-ask-resize::before {
+  right: auto;
+  left: 3px;
+  transform: scaleX(-1);
+}
 @media (max-width: 640px) {
+  .ai-ask-resize {
+    display: none;
+  }
   .ai-ask {
     inset: auto 0 0 0;
     width: auto;
+    height: auto;
     max-height: 70dvh;
     border-radius: 14px 14px 0 0;
     padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));

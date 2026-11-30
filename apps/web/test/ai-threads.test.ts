@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it } from 'vitest';
 import { aiThreads, contextTurns, MAX_TURNS } from '../src/ai-threads';
-import { noteText } from '../src/ai-shape-popover';
+import { clampSize, MIN_SIZE, noteText } from '../src/ai-shape-popover';
 
 beforeEach(() => localStorage.clear());
 const target = { kind: 'shape' as const, board: 'root', id: 'pay' };
@@ -31,4 +31,13 @@ it('survives unreadable storage and sends only recent, shortened turns', () => {
 it('turns an answer into a one-line note', () => {
   expect(noteText('## Why\n\n- **Pays** the `order`\n- see [docs](https://x)\n```\ncode\n```')).toBe('Why Pays the order see docs');
   expect(noteText('word '.repeat(200), 20)).toHaveLength(20);
+});
+
+it('keeps a dragged card size between the minimum and the window', () => {
+  const viewport = { width: 1200, height: 800 };
+  expect(clampSize({ width: 640, height: 500 }, viewport)).toEqual({ width: 640, height: 500 });
+  expect(clampSize({ width: 100, height: 50 }, viewport)).toEqual(MIN_SIZE);
+  expect(clampSize({ width: 5000, height: 5000 }, viewport)).toEqual({ width: 1184, height: 784 });
+  expect(clampSize({ width: 450.6 }, viewport)).toEqual({ width: 451, height: undefined });
+  expect(clampSize({ width: Number.NaN, height: '600' as unknown as number }, viewport)).toEqual({ width: undefined, height: undefined });
 });
