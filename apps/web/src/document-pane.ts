@@ -6,13 +6,14 @@ import { projectLabel, statusLine, type DocumentExport, type PaneContext, type F
 import { setupPaneSelection } from './pane-selection';
 import { setupPanePreview } from './pane-preview';
 import { setupPaneProject } from './pane-project';
-import { classifyHref, indexBoards, indexDiagramSearch, type CompileResponse, type ShapeSource, type SourceRange, type LintResult } from '@zoomflow/core';
+import { classifyHref, indexBoards, resolveFilePath, indexDiagramSearch, type CompileResponse, type ShapeSource, type SourceRange, type LintResult } from '@zoomflow/core';
 import { Viewer, openFolderMessage, setupViewport, type RenderBoard, type ViewerRoute } from '@zoomflow/viewer';
 import { SourceEditor } from './editor';
 import type { SourceDiagnostic } from './diagnostics';
 import { createPreviewQueue } from './preview-queue';
 import { setupFullscreen } from './fullscreen';
 import type { setupAiAssistant } from './ai-assistant';
+import { setupShapeAi } from './ai-shape-popover';
 import { setupMobileView } from './mobile-view';
 import { projectIdOf } from './project-files';
 import { setupCanvasGuidance } from './canvas-guidance';
@@ -281,6 +282,7 @@ export function createDocumentPane(id: PaneId, root: HTMLElement, shared: PaneCo
     undo: () => { immediate = true; editor.undo(); immediate = false; },
     redo: () => { immediate = true; editor.redo(); immediate = false; },
     readOnly: showsAtlas,
+    askAi: (target, returnFocus) => shapeAi.open(target, returnFocus),
     files: () => {
       const context = projectSources();
       if (!context) return;
@@ -367,6 +369,32 @@ export function createDocumentPane(id: PaneId, root: HTMLElement, shared: PaneCo
     get activeDiagnostics() { return activeDiagnostics; },
   });
   ai = editing.ai;
+  const shapeAi = setupShapeAi(scope, viewer.stage, {
+    assistant: () => ai,
+    boards: () => boardTools.ai.boards(),
+    names: () => boardTools.ai.names(),
+    document: () => currentDocumentKey,
+    files: () => {
+      const context = projectSources();
+      if (!context) return;
+      return { files: context.fs, resolveFile: (link) => {
+        const href = classifyHref(link);
+        return href.kind === 'file' ? resolveFilePath(context.inputPath, href.path) : undefined;
+      } };
+    },
+    element: (target) => boardTools.ai.element(target),
+    tooltip: (target) => boardTools.ai.tooltip(target),
+    pinBlocked: (target) => boardTools.ai.pinBlocked(target),
+    pin: (target, note) => boardTools.ai.pin(target, note),
+    status: (message, kind) => setActivity(message, kind),
+  });
+  {
+    // Questions asked from the diagram belong to the document on view, like the panel's.
+    const assistant = editing.ai;
+    const { documentSwitched, dispose } = assistant;
+    assistant.documentSwitched = () => { documentSwitched(); shapeAi.documentSwitched(); };
+    assistant.dispose = () => { dispose(); shapeAi.dispose(); };
+  }
   for (const option of [missingBacklink, boundaryPorts]) option.addEventListener('change', () => { updateLint(); shared.lintChanged(); });
   diagnosticsButton.addEventListener('click', () => {
     showView('source');

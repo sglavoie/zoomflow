@@ -3,7 +3,8 @@ import { AiError, aiFailure, readAiResponse } from './ai-errors';
 import { setupAiQueryHistory } from './ai-query-history';
 import { restoreField } from './field-preference';
 import type { SourceDiagnostic } from './diagnostics';
-type Snapshot = { source: string; name: string; board: string; revision: number };
+export type Snapshot = { source: string; name: string; board: string; revision: number };
+export type AiProposal = { reply: string; source: string | null; snapshot: Snapshot };
 const switchedDocument = Symbol('switched document');
 
 /** Longer than the server's own CLI timeout, so its clearer explanation arrives first. */
@@ -257,14 +258,7 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
         if (!unchanged()) {
           throw new Error('The diagram changed while AI was working. Your edits were kept; send the prompt again.');
         }
-        if (source !== snapshot.source) {
-          changeSummary.textContent = apply(source);
-          changeSummary.disabled = false;
-          dismiss.hidden = false;
-          undoRevision = read().revision;
-          undoButton.hidden = false;
-          changeFeedback.hidden = false;
-        }
+        if (source !== snapshot.source) showApplied(source);
       }
       status.dataset.kind = 'success';
       status.textContent = `${source !== null && source !== snapshot.source ? 'Diagram updated. ' : ''}${data.reply || 'Done.'}`;
@@ -308,7 +302,73 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
       if (returning && !prompt.disabled) prompt.focus({ preventScroll: true });
     }
   });
+  /** Settings and context shared by the panel and questions asked from the diagram. */
+  async function requestBody(snapshot: Snapshot, signal: AbortSignal) {
+    const items = await diagnostics(snapshot.source);
+    signal.throwIfAborted();
+    const context = items.map(({ severity, message, source, filename, line, column }) => ({ severity, message, source,
+      filename: filename === 'index' ? snapshot.name : filename, line, column }));
+    return { provider: provider.value, source: snapshot.source, name: snapshot.name, board: snapshot.board, diagnostics: context,
+      environment: environment.value, claudeConfigDir: claudeConfigDir.value, fullAccess: fullAccess.checked, workingDirectory: workingDirectory.value };
+  }
+  function showApplied(source: string) {
+    changeSummary.textContent = apply(source);
+    changeSummary.disabled = false;
+    dismiss.hidden = false;
+    undoRevision = read().revision;
+    undoButton.hidden = false;
+    changeFeedback.hidden = false;
+  }
   return {
+    providerName: () => provider.selectedOptions[0]?.textContent ?? 'AI',
+    /** Whether the selected provider can answer, checking it the first time; the message says why not. */
+    async availability(): Promise<{ available: boolean; message: string; unsupported: boolean }> {
+      if (!checked || !available && !checking) { checked = true; await checkAvailability(); }
+      while (checking) await new Promise(resolve => setTimeout(resolve, 50));
+      return { available, message: availability.textContent ?? '', unsupported: retry.hidden && !available };
+    },
+    /** Ask about the current document with extra context; the answer's source is proposed, never applied here. */
+    async ask(question: string, extra: { focus?: string; thread?: { question: string; answer: string }[] }, signal: AbortSignal): Promise<AiProposal> {
+      const snapshot = read();
+      const body = { ...await requestBody(snapshot, signal), prompt: question, ...extra };
+      if (read().revision !== snapshot.revision) throw new Error('The diagram changed while AI was working. Your edits were kept; ask again.');
+      const response = await fetch('/api/ai', { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await readAiResponse(response);
+      signal.throwIfAborted();
+      if (typeof data.reply !== 'string' || (data.source !== null && typeof data.source !== 'string')) {
+        throw new AiError('The AI server returned an incomplete response. Try again; your source is unchanged.', 'Expected reply text and source text or null.');
+      }
+      const source = data.source === null ? null : (data.source as string).replace(/\r\n?/g, '\n');
+      return { reply: data.reply, source: source === snapshot.source ? null : source, snapshot };
+    },
+    /** Why a proposed change cannot apply now, if it cannot. */
+    blocked(proposal: AiProposal): string | undefined {
+      return readOnly() ?? (read().revision !== proposal.snapshot.revision ? 'The diagram changed since this answer, so its change no longer fits. Ask again to get a fresh one.' : undefined);
+    },
+    /** Check and apply a proposed change as one undoable edit, with the panel's highlights and Undo. */
+    async applyProposal(proposal: AiProposal): Promise<string> {
+      const source = proposal.source;
+      if (source === null) throw new Error('This answer has no change to apply.');
+      const blocker = readOnly() ?? (read().revision !== proposal.snapshot.revision ? 'The diagram changed since this answer, so its change no longer fits. Ask again to get a fresh one.' : undefined);
+      if (blocker) throw new Error(blocker);
+      try { await validate(source); }
+      catch (error) {
+        if (error instanceof AiError) throw error;
+        throw new AiError('AI returned invalid D2, so the change was not applied. Ask again or rephrase.', String(error));
+      }
+      if (read().revision !== proposal.snapshot.revision) throw new Error('The diagram changed while the change was checked. Ask again to get a fresh one.');
+      showApplied(source);
+      onStatus('AI updated the source.', 'info');
+      return changeSummary.textContent ?? 'Diagram updated.';
+    },
+    /** Open the panel with a prompt ready to send. */
+    handOff(text: string) {
+      panel.open = true;
+      prompt.value = text;
+      savePrompt();
+      panel.scrollIntoView({ block: 'nearest' });
+      prompt.focus();
+    },
     /** The pane shows another document: a running request must not apply to it. */
     documentSwitched() { active?.abort(switchedDocument); },
     sourceChanged() { undoRevision = undefined; undoButton.hidden = true; changeFeedback.hidden = true; },

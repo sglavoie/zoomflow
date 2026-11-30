@@ -385,8 +385,8 @@ test('shape menu groups actions and shows shortcut hints', { tag: '@visual' }, a
     if (open === 'selection') await page.getByRole('button', { name: 'More shape actions', exact: true }).click();
     else await browse.click({ button: 'right' });
     await expect(menu).toBeVisible();
-    await expect(menu.getByRole('separator')).toHaveCount(3);
-    for (const [label, hint, keys] of [['Rename', 'F2', 'F2'], ['Hide from export', 'H', 'H'], ['Delete', 'Delete', 'Delete Backspace']]) {
+    await expect(menu.getByRole('separator')).toHaveCount(4);
+    for (const [label, hint, keys] of [['Rename', 'F2', 'F2'], ['Ask AI…', 'A', 'A'], ['Hide from export', 'H', 'H'], ['Delete', 'Delete', 'Delete Backspace']]) {
       const action = menu.getByRole('menuitem', { name: label, exact: true });
       await expect(action).toHaveAttribute('aria-keyshortcuts', keys);
       await expect(action.locator('.menu-shortcut')).toHaveText(hint);
@@ -398,7 +398,7 @@ test('shape menu groups actions and shows shortcut hints', { tag: '@visual' }, a
     await expect(menu.getByRole('menuitem', { name: 'Select in source', exact: true })).toHaveAttribute('data-menu-group', 'view');
     expect(await items.evaluateAll(items => items.every(item => item.querySelector('svg[aria-hidden="true"]')))).toBe(true);
     expect(await items.evaluateAll(items => items.map(item => item.getAttribute('data-menu-group')))).toEqual([
-      'editing', 'editing', 'editing', 'editing', 'editing', 'boards', 'boards', 'view', 'view', 'delete',
+      'editing', 'editing', 'editing', 'editing', 'editing', 'boards', 'boards', 'ai', 'view', 'view', 'delete',
     ]);
     await page.keyboard.press('End');
     await expect(menu.getByRole('menuitem', { name: 'Delete', exact: true })).toBeFocused();

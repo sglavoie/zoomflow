@@ -5,6 +5,7 @@ import type { BuilderKind } from './board-model';
 import type { FileBoard } from './file-link-dialog';
 import type { ProjectSearchHost } from './project-search';
 import type { ProjectCheckHost } from './project-check';
+import type { AskTarget } from './ai-focus';
 
 /** What a folder project offers for linking its files: this document's project path, the other files, a file's
  * boards, and opening or creating a file. `create` resolves the new file's project path, or undefined when it failed. */
@@ -39,8 +40,10 @@ export type BoardToolsOptions = {
   files?: () => FileLinkHost | undefined;
   /** The document is generated and read-only: shapes only open the files they link to. */
   readOnly?: () => boolean;
+  /** Ask the AI about a shape or connection, from its menu or the A key. */
+  askAi?: (target: AskTarget, returnFocus?: HTMLElement | SVGElement) => void;
 };
-export type Item = (label: string, run: (returnFocus: HTMLElement) => void, options?: { relinks?: boolean; keys?: string; icon?: keyof typeof icons; group?: 'editing' | 'boards' | 'view' | 'delete' }) => HTMLButtonElement;
+export type Item = (label: string, run: (returnFocus: HTMLElement) => void, options?: { relinks?: boolean; keys?: string; icon?: keyof typeof icons; group?: 'ai' | 'editing' | 'boards' | 'view' | 'delete' }) => HTMLButtonElement;
 
 export const stale = 'This board changed while the builder was open. Close and reopen the builder to use the latest version.';
 export const compiling = 'This diagram changed while the builder was open. Wait for the preview to update, then apply again.';

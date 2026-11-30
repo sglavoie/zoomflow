@@ -103,7 +103,7 @@ export function splitBoard(text: string): BoardParts {
 /** A shape's identifier as D2 reports it, with single-quoted parts like `'null'` double-quoted: D2's own parser
  * accepts both, but board indexing reads only double-quoted keys. D2 reports a shape keyed `"label"` as `label`,
  * so bare parts that read as keywords are quoted too, or `label.link` would set no link. */
-function shapeKey(id: string): string {
+export function shapeKey(id: string): string {
   return id.replace(/"(?:[^"\\]|\\.)*"|'((?:[^']|'')*)'|[^."']+/g, (part, text?: string) =>
     text !== undefined ? quote(text.replaceAll("''", "'"))
       : !part.startsWith('"') && (part === '_' || keywords.has(part.toLowerCase())) ? quote(part) : part);

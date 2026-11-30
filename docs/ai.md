@@ -71,6 +71,49 @@ Zoomflow starts Claude Code with `--setting-sources ''` and Codex with
 instructions and Codex `config.toml` don't affect AI requests; your existing
 sign-in still applies.
 
+## Ask about a shape or connection
+
+Right-click a shape, container or connection and choose **Ask AI…**, or focus it and
+press **A**, to ask about it without leaving the diagram. A card opens beside it
+and follows it as you pan and zoom; on phones it opens as a bottom sheet. The card
+names the element and its board path. One-click starters suggest learning
+questions such as **Explain this**, **Why does it connect here?**, **What if this
+fails?** and **Quiz me on this**; type your own and press Enter to send
+(Shift+Enter adds a line).
+
+The AI still receives the whole source and diagnostics, as with the panel, plus a
+description of what you are looking at: the element's label and id, its
+container or contents, incoming and outgoing connections with their labels, the
+board breadcrumb, and what it opens. A drill-down board is summarized by its shapes
+and connections. In a folder project, a file the shape links to is included whole
+when it is under 60,000 characters; larger files are named only. Answers render as
+Markdown, as plain document content: they never add markup or live links.
+
+Each element keeps its own thread. Follow-up questions send the last six
+exchanges back to the AI, so "what happens if it fails?" builds on the previous
+answer. Threads are saved in this browser's local storage per document, element and
+board (the 100 most recently used threads, 20 exchanges each), and come back when
+you ask about the same element again. **Clear thread** removes one. A thread
+follows the element's id: renaming a shape's label keeps it, while changing its
+id starts a new one.
+
+Questions never change the diagram on their own. When an answer suggests a change,
+**Apply change** checks that the new source compiles and applies it as one
+undoable edit, with the panel's highlights and **Undo AI change**. If you edit the
+diagram after asking, the button is disabled; ask again for a change that fits.
+Escape cancels a running question, or closes the card and returns focus to the
+element. **Open in AI panel** moves the question to the panel above the editor.
+
+**Pin as note** writes the latest answer as the element's D2 `tooltip`, shortened
+to one plain line of up to 400 characters, so it shows on hover in the preview
+and in exported HTML, where live AI is not available. If the element already has a
+note, a second click confirms replacing it. Notes can be pinned only on boards
+written in D2: a flow or mind map board is rewritten from its builder form, so a
+note would turn it into custom D2, and the button explains this instead.
+
+Without the local server, **Ask AI…** still opens the card, which explains that AI
+needs `pnpm dev`.
+
 ## Full access
 
 By default the AI answers from the diagram source and diagnostics, so it can't answer

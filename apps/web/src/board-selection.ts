@@ -12,6 +12,7 @@ import type { setupDiagramSearch } from './diagram-search';
 import type { PaneScope } from './pane-scope';
 import type { setupProjectCheck } from './project-check-dialog';
 import { setText } from './text';
+import { focusTitle } from './ai-focus';
 import { addKeys, type Item, type FileLinkHost, type BoardToolsOptions } from './board-tools-shared';
 
 interface Context {
@@ -131,12 +132,16 @@ export function setupBoardSelection(ctx: Context) {
   /** The actions for a shape, as buttons for the selection bar or items in the menu. */
   function actions(shape: string, item: Item, boardsOnly = false) {
     const items: HTMLButtonElement[] = [];
+    const askAi = ctx.options.askAi;
+    const board = ctx.boardId();
+    const ask = askAi && !boardsOnly ? [item('Ask AI…', focus => askAi({ kind: 'shape', board, id: shape },
+      ctx.shapeElement(shape)?.closest<SVGElement>('a') ?? ctx.shapeElement(shape) ?? focus), { keys: 'A', icon: 'ask', group: 'ai' })] : [];
     const visibility = boardsOnly ? [] : [item(ctx.viewer.isShapeHidden(shape) ? 'Unhide from export' : 'Hide from export', () => toggleVisibility(shape), { keys: 'H', icon: ctx.viewer.isShapeHidden(shape) ? 'show' : 'hide', group: 'view' })];
     if (ctx.options.readOnly?.()) {
       const action = ctx.shapeAction(shape);
       const files = ctx.options.files?.();
       if (action.action === 'file' && files) items.push(item('Open diagram', () => files.open(action.link), { icon: 'link', group: 'boards' }));
-      return [...items, ...visibility];
+      return [...items, ...ask, ...visibility];
     }
     const canvas = boardsOnly ? undefined : ctx.canvasTarget(shape);
     if (canvas) {
@@ -152,7 +157,6 @@ export function setupBoardSelection(ctx: Context) {
       items.push(item('Move branch…', () => ctx.branches.start(shape), { icon: 'move', group: 'editing' }));
     }
     const action = ctx.shapeAction(shape);
-    const board = ctx.boardId();
     const files = ctx.options.files?.();
     if (action.action === 'add') {
       items.push(...(['flow', 'mind map'] as const).map(kind => item(`Add ${kind} board…`, focus => ctx.add(kind, board, shape, focus), { relinks: true, icon: 'boards', group: 'boards' })));
@@ -169,7 +173,7 @@ export function setupBoardSelection(ctx: Context) {
       }
     }
     const remove = canvas?.remove ? [item('Delete', () => ctx.applyCanvas(shape, [{ type: 'remove' }]), { keys: 'Delete Backspace', icon: 'delete', group: 'delete' })] : [];
-    return [...items, ...visibility, ...remove];
+    return [...items, ...ask, ...visibility, ...remove];
   }
 
   function refresh() {
@@ -323,8 +327,7 @@ export function setupBoardSelection(ctx: Context) {
     ctx.menuReturn = undefined;
   }
 
-  function openMenu(shape: string, element: HTMLElement | SVGElement, x: number, y: number, boardsOnly = false) {
-    const item: Item = (label, run, { keys, icon, group } = {}) => {
+  const menuItem: Item = (label, run, { keys, icon, group } = {}) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('role', 'menuitem');
@@ -344,7 +347,37 @@ export function setupBoardSelection(ctx: Context) {
         run(ctx.viewer.stage);
       });
       return button;
-    };
+  };
+
+  /** Show the menu's parts beside the pointer or element, and focus its first item. */
+  function showMenu(parts: HTMLElement[], label: string, element: HTMLElement | SVGElement, x: number, y: number) {
+    ctx.menu.replaceChildren(...parts);
+    ctx.menu.setAttribute('aria-label', label);
+    ctx.menu.removeAttribute('aria-describedby');
+    ctx.menuReturn = element;
+    ctx.menu.hidden = false;
+    delete ctx.shapeGroup.dataset.behindMenu;
+    const { width, height } = ctx.menu.getBoundingClientRect();
+    ctx.menu.style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`;
+    ctx.menu.style.top = `${Math.max(8, Math.min(y, innerHeight - height - 8))}px`;
+    ctx.menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+  }
+
+  /** A connection's menu: only Ask AI, since connections are edited from their own panel or the source. */
+  function openConnectionMenu(id: string, element: SVGElement, x: number, y: number) {
+    const askAi = ctx.options.askAi;
+    if (!askAi) return false;
+    const target = { kind: 'connection' as const, board: ctx.boardId(), id };
+    const heading = Object.assign(document.createElement('p'), { textContent: focusTitle(target, ctx.boards) });
+    heading.setAttribute('role', 'none');
+    heading.setAttribute('aria-hidden', 'true');
+    const item = menuItem('Ask AI…', () => askAi(target, element), { keys: 'A', icon: 'ask', group: 'ai' });
+    showMenu([heading, item], `Actions for connection ${heading.textContent}`, element, x, y);
+    return true;
+  }
+
+  function openMenu(shape: string, element: HTMLElement | SVGElement, x: number, y: number, boardsOnly = false) {
+    const item = menuItem;
     const items = actions(shape, item, boardsOnly);
     const action = ctx.shapeAction(shape);
     // A menu holds only its items: the heading repeats its name, and the note is its description.
@@ -408,5 +441,5 @@ export function setupBoardSelection(ctx: Context) {
     ctx.options.selectSource(shape, false);
     if (startRenaming) startRename(shape);
   }
-  return { startRename, stopRename, toggleVisibility, actions, refresh, markLinks, drawSelection, placeBar, closeMenu, openMenu, shapeAt, selectShape };
+  return { startRename, stopRename, toggleVisibility, actions, refresh, markLinks, drawSelection, placeBar, closeMenu, openMenu, openConnectionMenu, shapeAt, selectShape };
 }

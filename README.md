@@ -8,7 +8,8 @@ works offline. Link a folder of diagrams into one atlas, from a home board down 
 Diagrams compile locally in your browser.
 
 **[Try it in your browser](https://sglavoie.github.io/zoomflow/)**: no install needed.
-Ask AI needs a local server, so it is available only when you [run locally](#run-locally).
+Ask AI, including **Ask AI…** on any shape or connection to learn about it in context, needs a local
+server, so it is available only when you [run locally](#run-locally).
 
 **Status:** early development; expect breaking changes. Download builds from
 [GitHub Releases](https://github.com/sglavoie/zoomflow/releases), or run from source.
@@ -134,7 +135,7 @@ good preview; **Go to error** and **Diagnostics** lead back to the relevant sour
   side-by-side diagrams, and exports.
 - [Standard library](stdlib/README.md): classes for flows, mind maps and common roles,
   and a project style sheet that restyles every diagram that uses them.
-- [Ask AI](docs/ai.md): local Claude Code / Codex setup, configuration, cancellation,
+- [Ask AI](docs/ai.md): asking about a shape or connection, local Claude Code / Codex setup, configuration, cancellation,
   and undo.
 - [Command line and CI](docs/cli.md): linting, headless exports, exit codes, and workflows.
 - [Development](docs/development.md): checks, package boundaries, compiler contracts,

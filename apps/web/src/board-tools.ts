@@ -3,7 +3,6 @@ import { setupBoardSelection } from './board-selection';
 import { setupBoardActions } from './board-actions';
 import { boardKey, indexBoards, type Board, type DiagramSearchEntry } from '@zoomflow/core';
 import type { DocumentView, Viewer } from '@zoomflow/viewer';
-import { boardSites, type BoardSites } from './board-model';
 import { branchChoices, moveBranch, type CanvasShape } from './canvas-model';
 import { setupCanvasConnections } from './canvas-connections';
 import { setupCanvasBranches } from './canvas-branches';
@@ -15,7 +14,9 @@ import { setupDiagramSearch } from './diagram-search';
 import type { PaneScope } from './pane-scope';
 import { setupProjectCheck } from './project-check-dialog';
 import { setupCanvasFeedback } from './canvas-feedback';
-import { flowSource, flowTemplate } from './flow-model';
+import { flowSource, flowTemplate, quote } from './flow-model';
+import { boardSites, shapeKey, type BoardSites } from './board-model';
+import type { AskTarget } from './ai-focus';
 import { setupBoardAppearance } from './board-appearance';
 import { setupWalkthrough } from '@zoomflow/viewer';
 
@@ -30,7 +31,7 @@ export function setupBoardTools(scope: PaneScope, viewer: Viewer, options: Board
   const feedback = setupCanvasFeedback(viewer, options);
   options = { ...options, status: feedback.status };
   // Lazy accessors share live state with the feature modules, including controls initialized below.
-  const { startRename, stopRename, toggleVisibility, refresh, placeBar, closeMenu, openMenu, shapeAt, selectShape } = setupBoardSelection({
+  const { startRename, stopRename, toggleVisibility, refresh, placeBar, closeMenu, openMenu, openConnectionMenu, shapeAt, selectShape } = setupBoardSelection({
     get canvasTarget() { return canvasTarget; },
     get shapeElement() { return shapeElement; },
     get pressed() { return pressed; }, set pressed(value) { pressed = value; },
@@ -315,6 +316,7 @@ export function setupBoardTools(scope: PaneScope, viewer: Viewer, options: Board
     get options() { return options; },
     get selected() { return selected; }, set selected(value) { selected = value; },
     get openMenu() { return openMenu; },
+    get openConnectionMenu() { return openConnectionMenu; },
     get shapeGroup() { return shapeGroup; },
     get shapeElement() { return shapeElement; },
     get canvasTarget() { return canvasTarget; },
@@ -330,8 +332,48 @@ export function setupBoardTools(scope: PaneScope, viewer: Viewer, options: Board
     get menuTrigger() { return menuTrigger; },
   });
 
+  const findTarget = (target: AskTarget) => {
+    const diagram = boards.get(target.board)?.diagram;
+    return target.kind === 'connection' ? diagram?.connections.find(edge => edge.id === target.id) : diagram?.shapes.find(shape => shape.id === target.id);
+  };
+  /** What Ask AI needs from the boards: the compiled boards, display names, drawn elements and shape notes. */
+  const ai = {
+    boards: () => boards as ReadonlyMap<string, Board>,
+    names: () => new Map([...displayBoards.values()].map(board => [board.id, board.name])),
+    element(target: AskTarget): Element | undefined {
+      if (target.board !== boardId()) return;
+      if (target.kind === 'shape') { const element = shapeElement(target.id); return element?.closest('a') ?? element; }
+      return [...viewer.stage.querySelectorAll<SVGElement>('[data-connection-id]')].find(node => node.dataset.connectionId === target.id &&
+        (!node.dataset.connectionBoard || node.dataset.connectionBoard === target.board));
+    },
+    tooltip: (target: AskTarget) => findTarget(target)?.tooltip || undefined,
+    /** Notes go in the D2 source as a tooltip. Builder boards are rewritten from their form, which a note would break. */
+    pinBlocked(target: AskTarget): string | undefined {
+      if (options.readOnly?.()) return 'This document is read-only, so notes cannot be pinned here.';
+      if (!ready()) return 'Wait for the preview to update, then pin the note.';
+      if (!findTarget(target)) return 'This element is no longer on the diagram.';
+      const owner = sites!.owner(target.board);
+      if (owner) return `Notes can be pinned only on boards written in D2. This board is made by the ${sites!.builder(owner)?.kind ?? 'board'} builder, which a note would turn into custom D2.`;
+      return undefined;
+    },
+    pin(target: AskTarget, note: string): string | undefined {
+      const blocked = ai.pinBlocked(target);
+      if (blocked) return blocked;
+      if (!note.trim()) return 'The answer is empty, so there is nothing to pin.';
+      const key = target.kind === 'connection' ? target.id : shapeKey(target.id);
+      try {
+        const source = sites!.append(target.board, `${key}.tooltip: ${quote(note)}`);
+        pending = target.kind === 'shape' ? { source, shape: target.id } : { source };
+        options.update(source);
+      } catch { return 'The note could not be written to this board’s source.'; }
+      options.status(`Note pinned. ${undoHint}`);
+      return undefined;
+    },
+  };
+
   return {
     refresh,
+    ai,
     startEmpty(kind: 'flow' | 'mind map', focus: HTMLElement) {
       const board = boardId();
       if (!ready() || options.readOnly?.() || !current().empty(board)) return false;
@@ -368,12 +410,12 @@ export function setupBoardTools(scope: PaneScope, viewer: Viewer, options: Board
       if (edgeKeys) return edgeKeys;
       const shape = shapeAt(target);
       const canvas = shape && canvasTarget(shape.id);
-      if (!canvas) return shape ? `${options.inSource(shape.id) ? 'Enter selects source · ' : ''}H hides or unhides from export` : undefined;
+      if (!canvas) return shape ? `${options.inSource(shape.id) ? 'Enter selects source · ' : ''}A asks AI · H hides or unhides from export` : undefined;
       const keys = ['F2 renames', `${addKeys} ${canvas.add.replace('Add', 'adds')}`];
       // Enter on a topic that opens a board opens it instead.
       if (canvas.kind === 'mind map' && shape.focus.localName !== 'a') keys.push(`Enter adds ${canvas.sibling ? 'a sibling' : 'a branch'}`);
       if (canvas.remove) keys.push('Delete removes');
-      keys.push('H hides or unhides from export');
+      keys.push('A asks AI', 'H hides or unhides from export');
       return keys.join(' · ');
     },
     /** The source changed: board actions wait for it to compile, except editing the root board. */

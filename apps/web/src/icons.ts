@@ -17,6 +17,7 @@ export const icons = {
   unlink: svg('<path d="m14 7 2-2a3 3 0 0 1 4 4l-2 2M6 13l-2 2a3 3 0 0 0 5 5l2-2M3 3l18 18"/>'),
   hide: svg('<path d="M3 3l18 18M10 5h2c5 0 9 7 9 7l-3 4M6 6c-2 2-4 6-4 6s4 7 10 7l3-1"/><path d="M9 9a4 4 0 0 0 6 6"/>'),
   show: svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),
+  ask: svg('<path d="M4 5h16v11H9l-5 4V5Z"/><path d="M12 8v5m-2.5-2.5h5"/>'),
   delete: svg('<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'),
 };
 

@@ -6,7 +6,7 @@ import { isAdd, type BoardToolsOptions } from './board-tools-shared';
 import { pageListeners } from './canvas-guidance';
 
 type Selection = ReturnType<typeof setupBoardSelection>;
-type Context = Pick<Selection, 'stopRename' | 'shapeAt' | 'placeBar' | 'refresh' | 'openMenu' | 'startRename' | 'toggleVisibility' | 'closeMenu'> & {
+type Context = Pick<Selection, 'stopRename' | 'shapeAt' | 'placeBar' | 'refresh' | 'openMenu' | 'openConnectionMenu' | 'startRename' | 'toggleVisibility' | 'closeMenu'> & {
   viewer: Viewer;
   rename: HTMLInputElement;
   renaming: { shape: string } | undefined;
@@ -53,8 +53,18 @@ export function setupBoardEvents(ctx: Context) {
   ctx.viewer.stage.addEventListener('zf-layerchange', ctx.refresh);
   ctx.viewer.stage.addEventListener('zf-visibilitychange', ctx.refresh);
   ctx.editBoard.addEventListener('click', () => ctx.edit(ctx.editBoard.dataset.board!, ctx.editBoard));
+  /** The connection drawn at `target` on the board on view, for its Ask AI menu. */
+  const connectionAt = (target: EventTarget | null) => {
+    const element = target instanceof Element ? target.closest<SVGElement>('[data-connection-id]') : null;
+    return element && (!element.dataset.connectionBoard || element.dataset.connectionBoard === ctx.boardId()) ? element : null;
+  };
   ctx.viewer.stage.addEventListener('contextmenu', event => {
     const shape = ctx.shapeAt(event.target);
+    if (!shape && ctx.ready()) {
+      const edge = connectionAt(event.target);
+      if (edge && ctx.openConnectionMenu(edge.dataset.connectionId!, edge, event.clientX, event.clientY)) event.preventDefault();
+      return;
+    }
     if (!shape || !ctx.ready()) return;
     // The menu acts on the shape it opened from, so that shape is the selected one.
     ctx.options.selectSource(shape.id, false);
@@ -95,8 +105,22 @@ export function setupBoardEvents(ctx: Context) {
       ctx.connections.history(key === 'y' || event.shiftKey ? ctx.options.redo : ctx.options.undo);
       return;
     }
+    const plainKey = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
     const shape = ctx.shapeAt(event.target);
-    if (!shape) return;
+    if (!shape) {
+      // Flow connections take focus; A or the menu key asks about them.
+      const edge = ctx.ready() ? connectionAt(event.target) : null;
+      if (!edge) return;
+      if (key === 'a' && plainKey && ctx.options.askAi) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat) ctx.options.askAi({ kind: 'connection', board: ctx.boardId(), id: edge.dataset.connectionId! }, edge);
+      } else if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') {
+        const box = edge.getBoundingClientRect();
+        if (ctx.openConnectionMenu(edge.dataset.connectionId!, edge, box.left + box.width / 2, box.top + box.height / 2)) event.preventDefault();
+      }
+      return;
+    }
     if (!ctx.ready()) {
       // Until the preview shows an edit made on the diagram, the old shapes keep focus: swallow the keys that edit
       // them, or a second quick Backspace would reach the viewer and go up a board.
@@ -106,7 +130,13 @@ export function setupBoardEvents(ctx: Context) {
       }
       return;
     }
-    if (key === 'h' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    if (key === 'a' && plainKey && ctx.options.askAi) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) ctx.options.askAi({ kind: 'shape', board: ctx.boardId(), id: shape.id }, shape.focus);
+      return;
+    }
+    if (key === 'h' && plainKey) {
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!event.repeat) ctx.toggleVisibility(shape.id);
