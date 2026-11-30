@@ -61,7 +61,7 @@ export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAi
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-labelledby', scope.id('ai-ask-title'));
   card.hidden = true;
-  card.innerHTML = `<div class="ai-ask-header">
+  card.innerHTML = `<div class="ai-ask-header" title="Drag to move · double-click to put it back beside the shape">
       <div><h3 class="ai-ask-title"></h3><p class="ai-ask-where"></p></div>
       <button type="button" class="ai-ask-close button-quiet" aria-label="Close">×</button>
     </div>
@@ -124,9 +124,19 @@ export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAi
     clear.disabled = busy;
   }
 
+  /** Where the reader dragged the card to. A moved card stays put while the diagram pans and zooms under it. */
+  let moved: { left: number; top: number } | undefined;
+
   function place() {
     if (card.hidden || !target) return;
     if (matchMedia(NARROW).matches) { card.style.left = ''; card.style.top = ''; return; }
+    if (moved) {
+      const { width, height } = card.getBoundingClientRect();
+      card.dataset.grow = 'right';
+      card.style.left = `${Math.max(8, Math.min(moved.left, innerWidth - width - 8))}px`;
+      card.style.top = `${Math.max(8, Math.min(moved.top, innerHeight - height - 8))}px`;
+      return;
+    }
     const anchor = host.element(target);
     if (!anchor) return;
     const box = anchor.getBoundingClientRect();
@@ -388,6 +398,36 @@ export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAi
     saveSize();
   });
 
+  // Drag the header to move the card off something it covers.
+  const header = q('.ai-ask-header');
+  let move: { pointer: number; x: number; y: number; left: number; top: number } | undefined;
+  header.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || move || matchMedia(NARROW).matches || (event.target as Element).closest('button')) return;
+    event.preventDefault();
+    const box = card.getBoundingClientRect();
+    move = { pointer: event.pointerId, x: event.clientX, y: event.clientY, left: box.left, top: box.top };
+    header.setPointerCapture(event.pointerId);
+  });
+  header.addEventListener('pointermove', event => {
+    if (move?.pointer !== event.pointerId) return;
+    moved = { left: move.left + event.clientX - move.x, top: move.top + event.clientY - move.y };
+    card.dataset.moved = '';
+    place();
+  });
+  function finishMove() {
+    if (!move) return;
+    const { pointer } = move;
+    move = undefined;
+    if (header.hasPointerCapture(pointer)) header.releasePointerCapture(pointer);
+    // A moved card stays inside the window, and is remembered there rather than where the pointer went.
+    if (moved) { const box = card.getBoundingClientRect(); moved = { left: box.left, top: box.top }; }
+  }
+  header.addEventListener('pointerup', finishMove);
+  header.addEventListener('pointercancel', finishMove);
+  header.addEventListener('lostpointercapture', finishMove);
+  function unmove() { moved = undefined; delete card.dataset.moved; place(); }
+  header.addEventListener('dblclick', event => { if (!(event.target as Element).closest('button')) unmove(); });
+
   // Answers make the card taller; keep it on screen as it grows.
   const resize = new ResizeObserver(() => place());
   resize.observe(card);
@@ -395,6 +435,10 @@ export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAi
   function close(restore = true) {
     if (card.hidden) return;
     finishDrag();
+    finishMove();
+    // The next card opens beside its own shape.
+    moved = undefined;
+    delete card.dataset.moved;
     active?.abort();
     card.hidden = true;
     scope.root.removeAttribute('data-asking');

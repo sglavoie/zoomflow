@@ -171,3 +171,40 @@ test('The Ask AI card hides the selection bar and shape menus open above it', as
   await expect(card).toBeHidden();
   await expect(more).toBeVisible();
 });
+
+test('The Ask AI card moves by its header and stays put while the diagram zooms', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/'); await previewReady(page);
+  await source(page).fill('cart: Cart\npay: Pay\ncart -> pay'); await previewReady(page);
+  const pay = page.locator('#viewer [data-shape-id="pay"]');
+  await pay.focus();
+  await page.keyboard.press('a');
+  const card = page.getByRole('dialog', { name: 'Ask about “Pay”' });
+  await expect(card).toBeVisible();
+  const beside = (await card.boundingBox())!;
+  const title = card.locator('.ai-ask-title');
+  const grab = (await title.boundingBox())!;
+  await page.mouse.move(grab.x + 20, grab.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(grab.x + 20 - 300, grab.y + 5 - 150, { steps: 5 });
+  await page.mouse.up();
+  const moved = (await card.boundingBox())!;
+  expect(moved.x).toBeCloseTo(beside.x - 300, 0);
+  expect(moved.y).toBeCloseTo(beside.y - 150, 0);
+
+  // Zooming moves the shape but not a card the reader put somewhere.
+  const before = (await pay.boundingBox())!;
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect.poll(async () => (await pay.boundingBox())!.width).not.toBeCloseTo(before.width, 0);
+  const after = (await card.boundingBox())!;
+  expect(after.x).toBeCloseTo(moved.x, 0);
+  expect(after.y).toBeCloseTo(moved.y, 0);
+
+  // Double-click the header to put it back beside the shape; the close button still closes.
+  await title.dblclick();
+  const shape = (await pay.boundingBox())!;
+  const back = (await card.boundingBox())!;
+  expect(back.x >= shape.x + shape.width || back.x + back.width <= shape.x || back.y >= shape.y + shape.height).toBe(true);
+  await card.getByRole('button', { name: 'Close' }).click();
+  await expect(card).toBeHidden();
+});
