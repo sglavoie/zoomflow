@@ -3723,6 +3723,60 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
 .ai-quiz-weak h4 {
   font-size: var(--font-size-sm);
 }
+.ai-quiz-setup {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.ai-quiz-setup > legend,
+.ai-quiz-formats > legend {
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+.ai-quiz-field {
+  display: grid;
+  gap: 2px;
+  font-weight: 600;
+}
+.ai-quiz-label {
+  margin-bottom: -6px;
+  font-weight: 600;
+}
+.ai-quiz textarea.ai-quiz-input {
+  font: inherit;
+  resize: vertical;
+}
+.ai-quiz-field select {
+  max-width: 100%;
+}
+.ai-quiz-field-note,
+.ai-quiz-topic {
+  color: var(--muted);
+  font-weight: 400;
+}
+.ai-quiz-topic {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.ai-quiz-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ai-quiz-formats > legend {
+  padding: 0 0 2px;
+}
+.ai-quiz-format {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
 .ai-quiz-reset {
   align-self: flex-start;
 }

@@ -123,6 +123,21 @@ two shapes are left out. For each board the AI writes three to six questions,
 about one per three shapes, putting first the shapes you missed or have not seen
 yet. Questions come in four formats:
 
+Before starting, **Tailor this quiz** sets its direction:
+
+- **Start from** picks where the quiz begins: **Whole diagram**, or one board and
+  the boards it opens below it. It follows the board on view until you choose,
+  so open a board and switch to the Quiz tab to quiz just that part.
+- **Focus** (optional) names what you want to practise, such as "what happens when
+  a payment fails". Every question is then about it, including on boards you
+  already know well, and boards with nothing on it are skipped quietly.
+- **Question formats** picks which of the four formats below to use; at least one
+  stays checked. Boards that can't take any chosen format, such as next-step
+  questions on a board without connections, are skipped.
+
+These choices are remembered per document, and a resumed or continued quiz keeps
+them. The focus shows above each question.
+
 - **Name the hidden shape**: every shape label on the board is blank, and the
   shape being asked about is outlined. Type its label. Case, accents and
   punctuation don't count, and longer labels allow a typo or two. Each label comes

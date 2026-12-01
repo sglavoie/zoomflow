@@ -155,9 +155,9 @@ export function answerText(item: QuizItem, boards: ReadonlyMap<string, Board>): 
   return (item.answer.ids ?? []).map(label).join(' or ');
 }
 
-/** Boards in the order a session visits them: each board, then the boards it opens, depth first. Empty boards are
- * left out. Boards keep the order the compiler listed them in among their siblings. */
-export function boardOrder(boards: ReadonlyMap<string, Board>): string[] {
+/** Boards in the order a session visits them: each board, then the boards it opens, depth first, from the root or
+ * from `start`. Boards with fewer than two shapes are left out. Boards keep the order the compiler listed them in among their siblings. */
+export function boardOrder(boards: ReadonlyMap<string, Board>, start?: string): string[] {
   const children = new Map<string | undefined, Board[]>();
   for (const board of boards.values()) {
     const list = children.get(board.parent) ?? [];
@@ -170,7 +170,9 @@ export function boardOrder(boards: ReadonlyMap<string, Board>): string[] {
     if (board.diagram.shapes.length >= 2) order.push(board.id);
     for (const child of children.get(board.id) ?? []) visit(child);
   };
-  for (const root of children.get(undefined) ?? []) visit(root);
+  const from = start !== undefined ? boards.get(start) : undefined;
+  // Starting from a board quizzes it and the boards it opens, below it.
+  for (const root of from ? [from] : children.get(undefined) ?? []) visit(root);
   return order;
 }
 
@@ -204,18 +206,30 @@ export function describeQuizBoard(board: Board, trail: string[], levels: Readonl
 }
 
 /** Which formats a board can take: next-step questions need a connection, choices need two labels. */
-export function boardFormats(board: Board): QuizKind[] {
+export const QUIZ_KINDS: readonly QuizKind[] = ['label', 'next', 'choice', 'explain'];
+
+/** Which formats a board can take, of the ones chosen: next-step questions need a connection, choices need two labels. */
+export function boardFormats(board: Board, chosen: readonly QuizKind[] = QUIZ_KINDS): QuizKind[] {
   const formats: QuizKind[] = ['label'];
   if (board.diagram.connections.some(edge => edge.src !== edge.dst)) formats.push('next');
   if (labelledShapes(board).length >= 2) formats.push('choice');
   formats.push('explain');
-  return formats;
+  return formats.filter(kind => chosen.includes(kind));
 }
+
+/** A quiz focus as typed: one line, trimmed, within the length the setup allows. */
+export const MAX_FOCUS_TEXT = 500;
+export const focusText = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_FOCUS_TEXT);
 
 const FORMAT_NAMES: Record<QuizKind, string> = { label: 'hidden label', next: 'what comes next', choice: 'multiple choice', explain: 'explain in your own words' };
 
 /** The request text for one board's questions. */
-export function quizPrompt(count: number, formats: QuizKind[], first: string[]): string {
-  return `Write ${count} question${count === 1 ? '' : 's'} for this board. Formats to mix: ${formats.map(kind => `"${kind}" (${FORMAT_NAMES[kind]})`).join(', ')}. `
-    + `Use at most one "explain" question. Ask about different shapes. Priorities, most important first: ${first.slice(0, 12).join(', ') || 'any'}.`;
+export function quizPrompt(count: number, formats: QuizKind[], first: string[], focus = ''): string {
+  const only = formats.length === 1 ? `Use only the "${formats[0]}" format (${FORMAT_NAMES[formats[0]!]}).`
+    : `Formats to mix: ${formats.map(kind => `"${kind}" (${FORMAT_NAMES[kind]})`).join(', ')}.${formats.includes('explain') ? ' Use at most one "explain" question.' : ''}`;
+  const topic = focusText(focus);
+  const aim = topic ? ` The learner wants to practise this, so every question must be about it: ${JSON.stringify(topic)}. `
+    + 'Choose the shapes, paths and branches that matter for it, even when they are not priorities. If nothing on this board relates to it, return an empty "items" array.' : '';
+  return `Write ${count} question${count === 1 ? '' : 's'} for this board. ${only} Ask about different shapes.${aim} `
+    + `Priorities, most important first: ${first.slice(0, 12).join(', ') || 'any'}.`;
 }

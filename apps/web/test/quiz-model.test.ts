@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { indexBoards } from '@zoomflow/core';
-import { acceptItems, answerText, boardFormats, boardOrder, describeQuizBoard, gradeLocally, labelMatches, normalizeAnswer, priorities,
-  questionBudget, quizPrompt, type RawQuizItem } from '../src/quiz-model';
+import { acceptItems, answerText, boardFormats, boardOrder, describeQuizBoard, focusText, gradeLocally, labelMatches, MAX_FOCUS_TEXT, normalizeAnswer,
+  priorities, questionBudget, quizPrompt, type RawQuizItem } from '../src/quiz-model';
 import { compile } from './board-model-helpers';
 
 const source = `cart: Cart
@@ -103,4 +103,28 @@ it('describes the board with ids, connection labels and what the learner knows',
   expect(text).toContain('"Cart" (id: cart, shape: rectangle, outgoing: 1, learner: known)');
   expect(text).toContain('"Is the card valid?" -> "Show error"');
   expect(text).toContain('label: "No"');
+});
+
+it('starts from a chosen board, keeping only it and the boards below it', async () => {
+  const all = await boards();
+  expect(boardOrder(all, 'root.layers.pay')).toEqual(['root.layers.pay']);
+  // A board too small to quiz still starts from itself, but has nothing to ask.
+  expect(boardOrder(all, 'root.layers.empty')).toEqual([]);
+  expect(boardOrder(all, 'missing')).toEqual(['root', 'root.layers.pay']);
+});
+
+it('narrows formats to the chosen ones and aims questions at a focus', async () => {
+  const root = (await boards()).get('root')!;
+  expect(boardFormats(root, ['next', 'explain'])).toEqual(['next', 'explain']);
+  const lone = (await boards()).get('root.layers.empty')!;
+  expect(boardFormats(lone, ['next', 'choice'])).toEqual([]);
+
+  const focused = quizPrompt(3, ['next'], ['cart'], '  what happens\nwhen a card is declined ');
+  expect(focused).toContain('Use only the "next" format');
+  expect(focused).toContain('every question must be about it: "what happens when a card is declined"');
+  expect(focused).toContain('return an empty "items" array');
+  const plain = quizPrompt(3, ['label', 'explain'], []);
+  expect(plain).toContain('Use at most one "explain" question.');
+  expect(plain).not.toContain('practise');
+  expect(focusText('x'.repeat(MAX_FOCUS_TEXT + 10))).toHaveLength(MAX_FOCUS_TEXT);
 });

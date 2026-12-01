@@ -4,8 +4,8 @@ import { aiFailure } from './ai-errors';
 import { breadcrumb, describeFocus, focusKind, focusTitle, type AskTarget, type FocusOptions } from './ai-focus';
 import { renderMarkdown } from './ai-markdown';
 import { quizMastery, type MasteryLevel } from './quiz-mastery';
-import { acceptItems, answerText, boardFormats, boardOrder, describeQuizBoard, gradeLocally, priorities, questionBudget, quizPrompt,
-  type QuizItem, type RawQuizItem } from './quiz-model';
+import { acceptItems, answerText, boardFormats, boardOrder, describeQuizBoard, focusText, gradeLocally, MAX_FOCUS_TEXT, priorities, questionBudget,
+  QUIZ_KINDS, quizPrompt, type QuizItem, type QuizKind, type RawQuizItem } from './quiz-model';
 import type { PaneScope } from './pane-scope';
 
 type Assistant = ReturnType<typeof setupAiAssistant>;
@@ -35,7 +35,31 @@ type Phase = 'idle' | 'loading' | 'asking' | 'grading' | 'feedback' | 'done';
 type Feedback = { correct: boolean; verdict?: 'correct' | 'partly' | 'incorrect'; text: string; answer: string; given: string };
 /** A session as it is saved, so the learner can come back to the same board and question. */
 type Session = { document: string; order: string[]; board: number; items: QuizItem[]; position: number; revealed: string[];
-  right: number; asked: number; skipped: string[]; at: number };
+  right: number; asked: number; skipped: string[]; at: number;
+  /** What the learner chose before starting: where to begin, what to practise, and which formats. */
+  setup?: QuizSetup;
+  /** Boards with nothing on the learner's focus. */
+  unrelated?: string[] };
+/** How the learner tailored a quiz: the board it starts from (the whole diagram when absent), a topic to practise, and
+ * the question formats to use. */
+export type QuizSetup = { start?: string; focus: string; formats: QuizKind[] };
+
+const SETUP_KEY = 'zoomflow.quiz-setup.v1';
+function loadSetup(document: string): QuizSetup {
+  try {
+    const value = (JSON.parse(localStorage.getItem(SETUP_KEY) ?? '{}') as Record<string, Partial<QuizSetup>>)[document];
+    const formats = Array.isArray(value?.formats) ? QUIZ_KINDS.filter(kind => value.formats!.includes(kind)) : [];
+    return { start: typeof value?.start === 'string' ? value.start : undefined, focus: focusText(value?.focus), formats: formats.length ? formats : [...QUIZ_KINDS] };
+  } catch { return { focus: '', formats: [...QUIZ_KINDS] }; }
+}
+function saveSetup(document: string, setup: QuizSetup) {
+  try {
+    const all = JSON.parse(localStorage.getItem(SETUP_KEY) ?? '{}') as Record<string, QuizSetup>;
+    all[document] = setup;
+    const kept = Object.entries(all).slice(-50);
+    localStorage.setItem(SETUP_KEY, JSON.stringify(Object.fromEntries(kept)));
+  } catch { /* The setup still applies to this quiz. */ }
+}
 
 const SESSION_KEY = 'zoomflow.quiz-session.v1';
 /** A board whose shapes are all known gets no questions when it was checked within this time. */
@@ -116,8 +140,23 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
   let active: AbortController | undefined;
   let ready = false;
   let message: { text: string; kind: 'info' | 'error' | 'pending' } | undefined;
+  /** The setup form as the learner is filling it in; the panel redraws often, so it lives here, per document.
+   * Until the learner picks a starting board, it follows the board on view. */
+  let draft: { document: string; setup: QuizSetup; startChosen: boolean } | undefined;
+  function currentDraft(key: string) {
+    if (draft?.document !== key) {
+      const setup = loadSetup(key);
+      draft = { document: key, setup, startChosen: setup.start !== undefined && host.boards().has(setup.start) };
+      if (!draft.startChosen) setup.start = undefined;
+    }
+    if (!draft.startChosen) {
+      const here = host.current();
+      draft.setup.start = here && here !== 'root' && boardOrder(host.boards(), here).length ? here : undefined;
+    }
+    return draft;
+  }
   /** A session moving into a linked file keeps its score. */
-  let carry: { right: number; asked: number; from: ReadonlyMap<string, Board> } | undefined;
+  let carry: { right: number; asked: number; from: ReadonlyMap<string, Board>; setup?: QuizSetup } | undefined;
 
   const item = () => session && phase !== 'loading' ? session.items[session.position] : undefined;
   const boardId = () => session?.order[session.board];
@@ -236,6 +275,77 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
     return box;
   }
 
+  /** Where to start, what to practise and which formats to use, chosen before a quiz starts. */
+  function setupForm(key: string) {
+    const { setup } = currentDraft(key);
+    const boards = host.boards();
+    const form = el('fieldset', 'ai-quiz-setup');
+    form.append(el('legend', undefined, 'Tailor this quiz'));
+
+    const startId = scope.id('ai-quiz-start');
+    const startLabel = el('label', 'ai-quiz-field', 'Start from');
+    startLabel.htmlFor = startId;
+    const select = el('select');
+    select.id = startId;
+    select.append(new Option('Whole diagram', ''));
+    // Every board that can start a quiz: it, or a board below it, has enough shapes.
+    for (const id of boards.keys()) if (boardOrder(boards, id).length && id !== 'root') select.append(new Option(trail(id), id));
+    select.value = setup.start ?? '';
+    select.addEventListener('change', () => {
+      setup.start = select.value || undefined;
+      draft!.startChosen = true;
+      saveSetup(key, setup);
+      describeScope();
+    });
+    const scopeNote = el('span', 'ai-quiz-field-note');
+    scopeNote.setAttribute('aria-live', 'polite');
+    const describeScope = () => {
+      const count = boardOrder(boards, setup.start).length;
+      scopeNote.textContent = setup.start ? `This board and the boards it opens: ${count} to quiz.` : `${count} board${count === 1 ? '' : 's'} to quiz.`;
+    };
+    describeScope();
+    startLabel.append(select, scopeNote);
+
+    const focusId = scope.id('ai-quiz-focus');
+    const focusLabel = el('label', 'ai-quiz-label', 'Focus ');
+    focusLabel.htmlFor = focusId;
+    focusLabel.append(el('span', 'ai-quiz-field-note', '(optional)'));
+    const focus = el('textarea', 'ai-quiz-input');
+    focus.id = focusId;
+    focus.rows = 2;
+    focus.maxLength = MAX_FOCUS_TEXT;
+    focus.placeholder = 'What to practise, such as “what happens when a payment fails”';
+    focus.value = setup.focus;
+    focus.addEventListener('input', () => { setup.focus = focus.value; });
+    focus.addEventListener('change', () => { setup.focus = focusText(focus.value); saveSetup(key, setup); });
+
+    const formats = el('fieldset', 'ai-quiz-formats');
+    formats.append(el('legend', undefined, 'Question formats'));
+    const boxes: HTMLInputElement[] = [];
+    const lockLast = () => {
+      const checked = boxes.filter(box => box.checked);
+      for (const box of boxes) box.disabled = checked.length === 1 && box.checked;
+    };
+    for (const kind of QUIZ_KINDS) {
+      const label = el('label', 'ai-quiz-format');
+      const box = el('input');
+      box.type = 'checkbox';
+      box.value = kind;
+      box.checked = setup.formats.includes(kind);
+      box.addEventListener('change', () => {
+        setup.formats = QUIZ_KINDS.filter(item => boxes.find(entry => entry.value === item)!.checked);
+        saveSetup(key, setup);
+        lockLast();
+      });
+      boxes.push(box);
+      label.append(box, ` ${KIND_NAMES[kind]}`);
+      formats.append(label);
+    }
+    lockLast();
+    form.append(startLabel, focusLabel, focus, formats);
+    return form;
+  }
+
   function renderIdle(done: boolean) {
     const key = host.document();
     const stored = key ? loadSessions()[key] : undefined;
@@ -254,7 +364,8 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
     begin.disabled = !ready || !key || !boardOrder(host.boards()).length;
     if (resumable && !done) {
       const where = resumable.order[resumable.board];
-      const resume = button(`Resume${where && host.boards().has(where) ? ` on ${trail(where)}` : ''}`, () => void resumeSession(resumable), 'button-primary');
+      const topic = resumable.setup?.focus ? ` · ${resumable.setup.focus}` : '';
+      const resume = button(`Resume${where && host.boards().has(where) ? ` on ${trail(where)}` : ''}${topic}`, () => void resumeSession(resumable), 'button-primary');
       resume.disabled = !ready;
       actions.append(resume);
     }
@@ -263,6 +374,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
       const files = host.linkedFiles();
       for (const file of files.slice(0, 4)) actions.append(button(`Continue in ${file.label}`, () => continueIn(file.path)));
     }
+    if (key && boardOrder(host.boards()).length) parts.push(setupForm(key));
     parts.push(actions, statusLine());
     if (key && boardOrder(host.boards()).length) {
       parts.push(boardRows());
@@ -292,6 +404,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
     const controls = el('div', 'ai-quiz-controls');
     controls.append(button('Skip board', skipBoard, 'button-quiet'), button('End quiz', () => end(), 'button-quiet'));
     head.append(where, progress, controls);
+    if (session?.setup?.focus) head.append(el('p', 'ai-quiz-topic', `Focus: ${session.setup.focus}`));
     return head;
   }
 
@@ -409,9 +522,17 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
     const key = host.document();
     if (!key || !ready) return;
     active?.abort();
-    const order = boardOrder(host.boards());
-    if (!order.length) return;
-    session = { document: key, order, board: 0, items: [], position: 0, revealed: [], right: carry?.right ?? 0, asked: carry?.asked ?? 0, skipped: [], at: Date.now() };
+    // A session carried into a linked file keeps its focus and formats, and starts at that file's root.
+    const chosen = carry?.setup ?? { ...currentDraft(key).setup };
+    const setup: QuizSetup = { start: carry ? undefined : chosen.start, focus: focusText(chosen.focus), formats: chosen.formats.length ? chosen.formats : [...QUIZ_KINDS] };
+    if (!carry) {
+      saveSetup(key, setup);
+      // The starting point stays where this quiz began, rather than following the board the quiz ends on.
+      if (draft?.document === key) draft.startChosen = true;
+    }
+    const order = boardOrder(host.boards(), setup.start);
+    if (!order.length) { message = { text: 'That board and the boards below it have no board with two shapes to quiz on. Choose another starting point.', kind: 'error' }; render(); return; }
+    session = { document: key, order, board: 0, items: [], position: 0, revealed: [], right: carry?.right ?? 0, asked: carry?.asked ?? 0, skipped: [], unrelated: [], at: Date.now(), setup };
     carry = undefined;
     message = undefined;
     await enterBoard();
@@ -443,10 +564,16 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
     if (!current) return;
     const assistant = host.assistant();
     const boards = host.boards();
+    const chosen = current.setup?.formats ?? QUIZ_KINDS;
+    const topic = current.setup?.focus ?? '';
     for (;;) {
       const id = current.order[current.board];
       if (!id) { finish(); return; }
       const board = boards.get(id);
+      // A board that cannot take any chosen format, such as next-step questions on a board without connections.
+      if (board && !boardFormats(board, chosen).length) { (current.unrelated ??= []).push(id); current.board++; continue; }
+      // A focused quiz asks what the learner chose to practise, even on boards they know well.
+      if (topic) break;
       const levels = mastery.levels(current.document, id);
       const last = mastery.lastChecked(current.document, id);
       const budget = board ? questionBudget(board, levels, last !== undefined && Date.now() - last < RECENT_MS) : 0;
@@ -470,12 +597,21 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
     const controller = active = new AbortController();
     try {
       const levels = mastery.levels(current.document, id);
-      const budget = questionBudget(board, levels, false);
+      const budget = questionBudget(board, topic ? new Map() : levels, false);
       const focus = describeQuizBoard(board, breadcrumb(id, boards, host.names()), levels);
-      const data = await assistant.quiz('quiz', quizPrompt(budget, boardFormats(board), priorities(board, levels)), focus, id, controller.signal);
+      const formats = boardFormats(board, chosen);
+      const data = await assistant.quiz('quiz', quizPrompt(budget, formats, priorities(board, levels), topic), focus, id, controller.signal);
       await navigation;
       if (session !== current || controller.signal.aborted) return;
-      const items = acceptItems(Array.isArray(data.items) ? data.items as RawQuizItem[] : [], host.boards().get(id) ?? board).slice(0, budget);
+      const raw = Array.isArray(data.items) ? data.items as RawQuizItem[] : [];
+      if (!raw.length && topic) {
+        // Nothing on this board relates to the focus: move on without a question.
+        (current.unrelated ??= []).push(id);
+        current.board++;
+        await enterBoard();
+        return;
+      }
+      const items = acceptItems(raw, host.boards().get(id) ?? board).filter(entry => formats.includes(entry.kind)).slice(0, budget);
       if (!items.length) {
         message = { text: `The AI's questions for ${trail(id)} did not match the diagram, so that board was skipped.`, kind: 'info' };
         current.board++;
@@ -604,7 +740,10 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
     clearCanvas();
     saveSession(session.document, undefined);
     phase = 'done';
-    if (session.skipped.length) message = { text: `Skipped ${session.skipped.length} board${session.skipped.length === 1 ? '' : 's'} you already know well.`, kind: 'info' };
+    const plural = (count: number) => `${count} board${count === 1 ? '' : 's'}`;
+    const notes = [session.skipped.length ? `Skipped ${plural(session.skipped.length)} you already know well.` : '',
+      session.unrelated?.length ? `Skipped ${plural(session.unrelated.length)} with nothing ${session.setup?.focus ? 'on your focus' : 'for the chosen formats'}.` : ''].filter(Boolean);
+    if (notes.length) message = { text: notes.join(' '), kind: 'info' };
     host.status(`Quiz complete: ${session.right} of ${session.asked} right.`);
     render();
   }
@@ -620,7 +759,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
 
   function continueIn(path: string) {
     if (!session) return;
-    carry = { right: session.right, asked: session.asked, from: host.boards() };
+    carry = { right: session.right, asked: session.asked, from: host.boards(), setup: session.setup };
     phase = 'idle';
     session = undefined;
     message = { text: 'Opening the linked diagram…', kind: 'pending' };

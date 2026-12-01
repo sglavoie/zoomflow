@@ -15,6 +15,7 @@ layers: {
   pay: {
     auth: Authorize
     capture: Capture
+    refund: Refund
     auth -> capture
   }
 }`;
@@ -159,4 +160,63 @@ test('Skipping a board while its questions load moves straight on to the next bo
   await page.waitForTimeout(1800);
   await expect(quiz.locator('.ai-quiz-question')).toHaveText('Which one?');
   await expect(quiz.locator('.ai-quiz-status')).toHaveText('');
+});
+
+test('Tailor a quiz: start from a board, practise a focus, and choose the formats', async ({ page }) => {
+  const bodies: Record<string, unknown>[] = [];
+  await page.route('**/api/ai', async route => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    bodies.push(body);
+    // Nothing on the root board is about capturing funds; the detail board has one question.
+    if (body.board === 'root') { await route.fulfill({ json: { items: [] } }); return; }
+    await route.fulfill({ json: { items: [
+      { type: 'next', target: 'auth', question: 'What follows authorization?', options: [], branch: null, explanation: 'Capture takes the funds.' },
+      { type: 'label', target: 'capture', question: 'The step that takes the funds?', options: [], branch: null, explanation: '' },
+    ] } });
+  });
+  await page.goto('/'); await previewReady(page);
+  await source(page).fill(diagram); await previewReady(page);
+  await page.locator('#ai-assistant > summary').click();
+  await page.getByRole('tab', { name: 'Quiz' }).click();
+  const quiz = page.getByRole('tabpanel', { name: 'Quiz' });
+  const setup = quiz.getByRole('group', { name: 'Tailor this quiz' });
+
+  // From the whole diagram, with a focus and only next-step questions: the root board has nothing on the focus.
+  await expect(setup.getByLabel('Start from')).toHaveValue('');
+  await expect(setup.locator('.ai-quiz-field-note').first()).toHaveText('2 boards to quiz.');
+  await setup.getByLabel('Focus').fill('capturing the money');
+  for (const name of ['Name the hidden shape', 'Multiple choice', 'Explain in your words']) await setup.getByLabel(name).uncheck();
+  // The last format cannot be unchecked.
+  await expect(setup.getByLabel('What comes next?')).toBeDisabled();
+  await quiz.getByRole('button', { name: 'Start quiz' }).click();
+
+  await expect(page.locator('#viewer .zf-stage')).toHaveAttribute('data-board', 'root.layers.pay');
+  await expect(quiz.locator('.ai-quiz-topic')).toHaveText('Focus: capturing the money');
+  // The hidden-label question was not a chosen format, so only the next-step one is asked.
+  await expect(quiz.locator('.ai-quiz-progress')).toContainText('Board 2 of 2 · Question 1 of 1');
+  await expect(quiz.locator('.ai-quiz-question')).toHaveText('What follows authorization?');
+  expect(bodies[0].prompt).toContain('every question must be about it: "capturing the money"');
+  expect(bodies[0].prompt).toContain('Use only the "next" format');
+  await quiz.getByRole('button', { name: 'Capture' }).click();
+  await quiz.getByRole('button', { name: 'Finish' }).click();
+  await expect(quiz.locator('.ai-quiz-status')).toHaveText('Skipped 1 board with nothing on your focus.');
+
+  // The setup is remembered; starting from the detail board asks only about it.
+  await expect(setup.getByLabel('Focus')).toHaveValue('capturing the money');
+  await setup.getByLabel('Start from').selectOption({ label: 'Order flow › Charge' });
+  await expect(setup.locator('.ai-quiz-field-note').first()).toHaveText('This board and the boards it opens: 1 to quiz.');
+  const before = bodies.length;
+  await quiz.getByRole('button', { name: 'Quiz again' }).click();
+  await expect(quiz.locator('.ai-quiz-progress')).toContainText('Board 1 of 1');
+  expect(bodies.slice(before).map(body => body.board)).toEqual(['root.layers.pay']);
+});
+
+test('Quiz starts from the board on view until another starting point is chosen', async ({ page }) => {
+  await page.goto('/'); await previewReady(page);
+  await source(page).fill(diagram); await previewReady(page);
+  await page.locator('#viewer [data-shape-id="pay"]').locator('xpath=ancestor::*[local-name()="a"][1]').click();
+  await expect(page.locator('#viewer .zf-stage')).toHaveAttribute('data-board', 'root.layers.pay');
+  await page.locator('#ai-assistant > summary').click();
+  await page.getByRole('tab', { name: 'Quiz' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Quiz' }).getByLabel('Start from')).toHaveValue('root.layers.pay');
 });

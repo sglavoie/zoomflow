@@ -420,7 +420,9 @@ it('writes quiz questions and grades answers with their own instructions and rep
 
   const item = { type: 'label', target: 'a', question: 'The first step?', options: [], branch: null, explanation: 'It starts the flow.' };
   expect(parseQuiz({ items: [item, { ...item, type: 'riddle' }, { ...item, options: 'b' }] })).toEqual({ items: [item] });
-  expect(() => parseQuiz({ items: [] })).toThrow('no usable quiz questions');
+  // An empty list says nothing on the board fits the learner's focus; a list of unusable questions is an error.
+  expect(parseQuiz({ items: [] })).toEqual({ items: [] });
+  expect(() => parseQuiz({ items: [{ ...item, type: 'riddle' }] })).toThrow('no usable quiz questions');
   expect(() => parseQuiz({ reply: 'hi' })).toThrow('without questions');
   expect(parseGrade({ verdict: 'partly', feedback: 'Close.' })).toEqual({ verdict: 'partly', feedback: 'Close.' });
   expect(() => parseGrade({ verdict: 'maybe', feedback: '' })).toThrow('incomplete grade');
