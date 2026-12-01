@@ -24,7 +24,7 @@ export function setupCanvasGuidance(stage: HTMLElement, setGuidance: (text: stri
   nearby.setAttribute('aria-hidden', 'true'); stage.after(nearby);
   function placeGuidance() {
     const selected = stage.querySelector<SVGGraphicsElement>('.zf-canvas-selected');
-    const hide = !selected || Boolean(stage.dataset.walkthrough || stage.dataset.transition) ||
+    const hide = !selected || Boolean(stage.dataset.walkthrough || stage.dataset.transition) || stage.hasAttribute('data-quiz') ||
       Boolean(stage.parentElement?.querySelector('.canvas-rename:not([hidden]), .canvas-coach:not([hidden])'));
     if (nearby.hidden !== hide) nearby.hidden = hide;
     if (nearby.hidden || !selected) return;
@@ -48,6 +48,12 @@ export function setupCanvasGuidance(stage: HTMLElement, setGuidance: (text: stri
     const source = canSelectSource();
     const activate = input === 'touch' ? 'Tap' : 'Click';
     const rename = input === 'touch' ? 'More → Rename' : 'Double-click to rename';
+    // A quiz takes the canvas; naming shapes here would give hidden labels away.
+    if (stage.hasAttribute('data-quiz')) {
+      setGuidance(stage.hasAttribute('data-quiz-pick') ? `${activate} a numbered shape to answer` : 'Answer in the Quiz panel');
+      placeGuidance();
+      return;
+    }
     let text: string;
     if (input === 'keyboard' && focused) {
       // Steps and topics edit on the diagram, where Enter may add a topic instead of selecting source.
@@ -102,6 +108,7 @@ export function setupCanvasGuidance(stage: HTMLElement, setGuidance: (text: stri
   stage.addEventListener('focusout', () => queueMicrotask(update));
   stage.addEventListener('zf-sourcechange', update);
   stage.addEventListener('zf-previewstate', update);
+  stage.addEventListener('zf-quizchange', update);
   function renderEmpty() {
     if (!stage.querySelector('svg')) {
       const editable = Boolean(empty?.available());

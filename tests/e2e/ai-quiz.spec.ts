@@ -222,3 +222,78 @@ test('Quiz starts from the board on view until another starting point is chosen'
   await page.getByRole('tab', { name: 'Quiz' }).click();
   await expect(page.getByRole('tabpanel', { name: 'Quiz' }).getByLabel('Start from')).toHaveValue('root.layers.pay');
 });
+
+test('Answer on the canvas and by key: the spotlight, typed labels, picks, and the next board already written', async ({ page }) => {
+  const boards: string[] = [];
+  await page.route('**/api/ai', async route => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    boards.push(body.board as string);
+    if (body.board === 'root') {
+      await route.fulfill({ json: { items: [
+        { type: 'label', target: 'cart', question: 'Where does shopping start?', options: [], branch: null, explanation: '' },
+        { type: 'next', target: 'check', question: 'Where does a valid card go?', options: ['cart', 'fail'], branch: 'Yes', explanation: '' },
+        { type: 'choice', target: 'fail', question: 'Which step shows a problem?', options: ['cart', 'pay'], branch: null, explanation: '' },
+      ] } });
+      return;
+    }
+    await route.fulfill({ json: { items: [
+      { type: 'choice', target: 'capture', question: 'Which step takes the funds?', options: ['auth'], branch: null, explanation: '' },
+    ] } });
+  });
+  await page.goto('/'); await previewReady(page);
+  await source(page).fill(diagram); await previewReady(page);
+  await page.locator('#source-tab-ai').click();
+  await page.getByRole('tab', { name: 'Quiz' }).click();
+  const quiz = page.getByRole('tabpanel', { name: 'Quiz' });
+  const stage = page.locator('#viewer');
+  await quiz.getByRole('button', { name: 'Start quiz' }).click();
+
+  // A hidden label: blank shapes show a placeholder, the letters typed appear in the shape, and shapes far from it dim.
+  await expect(quiz.locator('.ai-quiz-question')).toHaveText('Where does shopping start?');
+  await expect(stage.locator('[data-shape-id="cart"] .zf-quiz-placeholder')).toHaveCount(1);
+  await expect(stage.locator('.zf-quiz-dim').first()).toBeAttached();
+  await quiz.getByRole('textbox').fill('Car');
+  await expect(stage.locator('[data-shape-id="cart"] .zf-quiz-typed')).toHaveText('Car');
+  await expect(stage.locator('[data-shape-id="cart"] .zf-quiz-typed')).toBeVisible();
+  await quiz.getByRole('textbox').fill('Cart');
+  await page.keyboard.press('Enter');
+  await expect(quiz.locator('.ai-quiz-verdict')).toHaveText('Correct');
+  await expect(stage.locator('.zf-quiz-typed')).toHaveCount(0);
+  await expect(stage.locator('[data-shape-id="cart"] .zf-quiz-placeholder')).toHaveCount(0);
+  // The next board's questions are asked for while this board is answered.
+  await expect.poll(() => boards).toEqual(['root', 'root.layers.pay']);
+  await page.keyboard.press('n');
+
+  // What comes next: the arrows out of the asked shape are hidden, the options are numbered on the canvas, and a
+  // shape that is not an option cannot be picked.
+  await expect(quiz.locator('.ai-quiz-question')).toHaveText('Where does a valid card go?');
+  await expect(stage.locator('.zf-quiz-hidden')).toHaveCount(2);
+  // Error also follows the check (on No), so only Charge and Cart are offered.
+  await expect(stage.locator('.zf-quiz-badge')).toHaveCount(2);
+  await expect(stage.locator('[data-shape-id="pay"] .zf-quiz-badge')).toBeAttached();
+  await stage.locator('[data-shape-id="pay"]').click();
+  await expect(quiz.locator('.ai-quiz-verdict')).toHaveText('Correct');
+  await expect(stage.locator('.zf-quiz-hidden')).toHaveCount(0);
+  await expect(stage.locator('.zf-quiz-right [data-shape-id="pay"], [data-shape-id="pay"].zf-quiz-right')).toHaveCount(1);
+  // The click answered; it did not drill into Charge's board.
+  await expect(page.locator('#viewer .zf-stage')).toHaveAttribute('data-board', 'root');
+  await page.keyboard.press('Enter');
+
+  // Multiple choice by number key; a wrong pick is marked on the canvas beside the right one.
+  await expect(quiz.locator('.ai-quiz-question')).toHaveText('Which step shows a problem?');
+  const options = await quiz.locator('.ai-quiz-option').evaluateAll(nodes => nodes.map(node => (node as HTMLElement).dataset.option));
+  const wrong = options.findIndex(id => id !== 'fail');
+  await page.keyboard.press(String(wrong + 1));
+  await expect(quiz.locator('.ai-quiz-verdict')).toHaveText('Not quite');
+  await expect(stage.locator(`.zf-quiz-wrong [data-shape-id="${options[wrong]}"], [data-shape-id="${options[wrong]}"].zf-quiz-wrong`)).toHaveCount(1);
+  await expect(stage.locator('.zf-quiz-right [data-shape-id="fail"], [data-shape-id="fail"].zf-quiz-right')).toHaveCount(1);
+  await page.keyboard.press('n');
+  // The miss comes back; skip it by key.
+  await expect(quiz.locator('.ai-quiz-kind')).toHaveText('Multiple choice · again');
+  await page.keyboard.press('s');
+
+  // The next board was written while the first was answered, so no second request is made for it.
+  await expect(page.locator('#viewer .zf-stage')).toHaveAttribute('data-board', 'root.layers.pay');
+  await expect(quiz.locator('.ai-quiz-question')).toHaveText('Which step takes the funds?');
+  expect(boards).toEqual(['root', 'root.layers.pay']);
+});

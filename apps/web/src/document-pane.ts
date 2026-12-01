@@ -408,6 +408,8 @@ export function createDocumentPane(id: PaneId, root: HTMLElement, shared: PaneCo
     navigate: (board) => viewer.navigate(board),
     current: () => viewer.currentBoard?.id,
     stage: viewer.stage,
+    frame: (targets) => viewport.frame(targets),
+    overview: () => viewport.overview(),
     askWhy: (target, question) => shapeAi.open(target, undefined, question),
     linkedFiles: () => {
       if (!projectSources()) return [];

@@ -240,6 +240,25 @@ export function createViewport(stage: HTMLElement, host: HTMLElement, clamp: typ
       else setBox({ x, y, width, height });
     }
   }
+  /** Centre targets with room around them, zooming in no further than `maxScale` times the overview and never out past it. */
+  function frameTargets(targets: readonly SVGGraphicsElement[], maxScale = 1.6) {
+    if (!svg || !base || !box || !stage.clientWidth || !stage.clientHeight) return;
+    const matrix = svg.getScreenCTM();
+    const bounds = targets.map((target) => target.getBoundingClientRect()).filter((b) => b.width || b.height);
+    if (!matrix || !bounds.length) return;
+    const inverse = matrix.inverse();
+    const start = new DOMPoint(Math.min(...bounds.map((b) => b.left)), Math.min(...bounds.map((b) => b.top))).matrixTransform(inverse);
+    const end = new DOMPoint(Math.max(...bounds.map((b) => b.right)), Math.max(...bounds.map((b) => b.bottom))).matrixTransform(inverse);
+    // Screen pixels per diagram unit: the overview's at least, `maxScale` times it at most, with room around the targets.
+    const view = svg.getBoundingClientRect();
+    if (!view.width || !view.height) return;
+    const fitted = Math.min(view.width / base.width, view.height / base.height);
+    const pixels = Math.max(fitted, Math.min(fitted * maxScale,
+      view.width / ((end.x - start.x) * 1.5 || 1), view.height / ((end.y - start.y) * 1.5 || 1)));
+    const width = view.width / pixels;
+    const height = view.height / pixels;
+    animateBox(clamp(base, { x: (start.x + end.x - width) / 2, y: (start.y + end.y - height) / 2, width, height }));
+  }
   function focusTargets() {
     return [...stage.querySelectorAll<SVGGraphicsElement>('a[tabindex], [data-shape-id][tabindex], [data-flow-connection][tabindex]')]
       .filter((node) => node.localName === 'a' || !node.closest('a'));
@@ -654,6 +673,9 @@ export function createViewport(stage: HTMLElement, host: HTMLElement, clamp: typ
       if (box) setBox({ ...box, x: x - box.width / 2, y: y - box.height / 2 });
     },
     reveal,
+    frame: frameTargets,
+    /** Glide back to the whole board. */
+    overview() { if (base) animateBox({ ...base }); },
     destroy,
     suspend,
     resume: listenToWindow,

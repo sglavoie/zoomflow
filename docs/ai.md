@@ -141,17 +141,19 @@ Before starting, **Tailor this quiz** sets its direction:
 These choices are remembered per document, and a resumed or continued quiz keeps
 them. The focus shows above each question.
 
-- **Name the hidden shape**: every shape label on the board is blank, and the
-  shape being asked about is outlined. Type its label. Case, accents and
+- **Name the hidden shape**: every shape label on the board is replaced by a soft
+  bar, and the shape being asked about glows. Type its label; the letters appear
+  inside the shape as you type. Case, accents and
   punctuation don't count, and longer labels allow a typo or two. Each label comes
   back once answered, and the whole board fills back in before the other
   questions. The source editor is blurred while labels are hidden, since it would
-  give them away.
-- **What comes next?**: pick the step after the outlined one, or the step a named
-  branch such as **No** leads to. Steps that also come next on another branch are
-  never offered as wrong answers.
-- **Multiple choice**: pick the shape a description fits. The answer is not
-  outlined.
+  give them away, and so is the minimap.
+- **What comes next?**: pick the step after the glowing one, or the step a named
+  branch such as **No** leads to. The arrows leaving the glowing shape are hidden
+  until you answer. Steps that also come next on another branch are never offered
+  as wrong answers.
+- **Multiple choice**: pick the shape a description fits. The answer does not
+  glow.
 - **Explain in your words**: answer in your own words. The AI grades this one as
   correct, partly right or incorrect, and says what was right and what was
   missing.
@@ -163,10 +165,23 @@ choice can't be marked wrong when it is right. Wrong options the AI suggests tha
 aren't on the board are replaced with other shapes from it. If a typed label was
 marked wrong but you know it was right (a synonym, say), choose **I was right**.
 
-After you answer, the card shows the right answer and a short explanation. A missed
+Each question takes over the canvas. The camera moves to the shapes it is about,
+and the rest of the board dims. For the two pick formats, the options are numbered
+on the canvas: click a numbered shape, or press its number, or choose it in the
+panel. A click on a shape during a question never opens its board or selects it
+for editing. Each new board opens with its name over the canvas. The AI writes the
+next board's questions while you answer this one's, so moving on doesn't wait.
+
+After you answer, the right shapes glow green and a wrong pick shakes and glows
+red. A hidden label fades back in, and on a next-step question the arrow to the
+answer lights up. The card shows the right answer and a short explanation. A missed
 question comes back once, later on the same board. **Ask why** opens the Ask AI card
 on that element with a follow-up question ready to send. **Skip question**,
 **Skip board** and **End quiz** are always available.
+
+With a keyboard, press **1**–**9** to pick an option, **S** to skip a question, and
+**N** or **Enter** for the next one. Keys don't apply while you are typing an
+answer. Motion follows your system's reduced-motion setting.
 
 What you know is saved per document in this browser's local storage, for the 50
 most recently quizzed documents. Two right answers in a row make a shape *known*.

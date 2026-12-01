@@ -3538,6 +3538,7 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
 .ai-quiz-progress,
 .ai-quiz-kind,
 .ai-quiz-hint,
+.ai-quiz-keys,
 .ai-quiz-board-count {
   color: var(--muted);
 }
@@ -3598,8 +3599,43 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
   gap: var(--space-2);
 }
 .ai-quiz-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   min-height: 36px;
   text-align: left;
+}
+.ai-quiz-key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--page);
+  color: var(--muted);
+  font: 500 11px/1 "Geist Mono", ui-monospace, monospace;
+}
+.ai-quiz-actions button .ai-quiz-key {
+  margin-left: var(--space-2);
+}
+.button-primary .ai-quiz-key {
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+  opacity: .75;
+}
+.ai-quiz-keys {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+/* Touch screens have no keys to press. */
+@media (pointer: coarse) {
+  .ai-quiz-key,
+  .ai-quiz-keys {
+    display: none;
+  }
 }
 .ai-quiz-answer {
   display: grid;
@@ -3729,13 +3765,116 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
   align-self: flex-start;
 }
 /* On the canvas: hidden labels and the element being asked about. */
-.zf-stage [data-quiz-blank] > text,
-.zf-stage [data-quiz-blank] > a > text {
+.zf-stage [data-quiz-blank] > text:not(.zf-quiz-typed),
+.zf-stage [data-quiz-blank] > a > text:not(.zf-quiz-typed) {
   visibility: hidden;
 }
+/* The minimap is a picture of the board with its labels; it would give hidden labels away. */
+.zf-stage-area:has(.zf-stage[data-quiz-blanking]) .zf-minimap {
+  display: none;
+}
 .zf-stage .zf-quiz-target {
-  outline: 3px dashed var(--accent);
-  outline-offset: 6px;
+  filter: drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 10px var(--accent-soft));
+}
+/* A soft bar where each hidden label goes; the one asked about glows in the accent colour. */
+.zf-stage .zf-quiz-placeholder {
+  fill: var(--muted);
+  opacity: .22;
+  pointer-events: none;
+}
+.zf-stage .zf-quiz-target .zf-quiz-placeholder {
+  fill: var(--accent);
+  opacity: .45;
+}
+.zf-stage [data-quiz-typing] .zf-quiz-placeholder {
+  opacity: .1;
+}
+.zf-stage .zf-quiz-typed {
+  fill: var(--accent);
+  pointer-events: none;
+}
+/* The spotlight: what the question is about stays lit, the rest steps back. */
+.zf-stage[data-quiz] .zf-quiz-dim {
+  opacity: .22;
+}
+.zf-stage[data-quiz] .zf-quiz-hidden {
+  opacity: 0;
+}
+.zf-stage[data-quiz-pick] .zf-quiz-candidate {
+  cursor: pointer;
+}
+.zf-stage[data-quiz-pick] .zf-quiz-candidate:is(:hover, :focus-visible) {
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / .2)) drop-shadow(0 0 2px var(--accent));
+}
+.zf-stage .zf-quiz-badge circle {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2px;
+}
+.zf-stage .zf-quiz-badge text {
+  fill: var(--surface);
+  font: 600 12px Geist, system-ui, sans-serif;
+}
+/* After an answer: the right shapes glow green, a wrong pick red. */
+.zf-stage .zf-quiz-right {
+  filter: drop-shadow(0 0 2px var(--quiz-correct)) drop-shadow(0 0 10px var(--quiz-correct));
+}
+.zf-stage .zf-quiz-wrong {
+  filter: drop-shadow(0 0 2px var(--danger)) drop-shadow(0 0 10px var(--danger));
+}
+.zf-stage .zf-quiz-pulse {
+  stroke: var(--quiz-correct);
+  filter: drop-shadow(0 0 3px var(--quiz-correct));
+}
+/* The board's name, shown as the quiz arrives on it. */
+.zf-quiz-title {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .12);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  opacity: 0;
+  animation: quiz-title 2s ease-out forwards;
+}
+/* A quiz takes the canvas: its editing tools step aside, as they do for a walkthrough. */
+.zf-stage-area:has(.zf-stage[data-quiz]) > :is(.zf-pan-hint, .board-selection, .canvas-coach, .canvas-insert, .canvas-connections) {
+  display: none;
+}
+.zf-quiz-title span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.zf-quiz-title strong {
+  font-size: var(--font-size-lg);
+}
+@keyframes quiz-title {
+  0% { opacity: 0; transform: translate(-50%, calc(-100% + 8px)); }
+  15%, 75% { opacity: 1; transform: translate(-50%, -100%); }
+  100% { opacity: 0; transform: translate(-50%, calc(-100% + 4px)); }
+}
+@keyframes quiz-shimmer { 0%, 100% { opacity: .16; } 50% { opacity: .32; } }
+@keyframes quiz-shimmer-target { 0%, 100% { opacity: .35; } 50% { opacity: .65; } }
+@media (prefers-reduced-motion: no-preference) {
+  .zf-stage[data-quiz] :is([data-shape-id], [data-connection-id], a) {
+    transition: opacity 220ms ease-out, filter 220ms ease-out;
+  }
+  .zf-stage .zf-quiz-placeholder { animation: quiz-shimmer 1.8s ease-in-out infinite; }
+  .zf-stage .zf-quiz-target .zf-quiz-placeholder { animation-name: quiz-shimmer-target; }
+  .zf-stage [data-quiz-typing] .zf-quiz-placeholder { animation: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zf-quiz-title { animation: none; opacity: 1; }
 }
 [data-quiz-hiding] [data-part="editor"] {
   filter: blur(6px);

@@ -4,10 +4,12 @@ import { aiFailure } from './ai-errors';
 import { breadcrumb, describeFocus, focusKind, focusTitle, type AskTarget, type FocusOptions } from './ai-focus';
 import { renderMarkdown } from './ai-markdown';
 import { quizMastery, type MasteryLevel } from './quiz-mastery';
-import { acceptItems, answerText, boardFormats, boardOrder, describeQuizBoard, focusText, gradeLocally, MAX_FOCUS_TEXT, priorities, questionBudget,
+import { acceptItems, answerText, boardFormats, boardOrder, describeQuizBoard, focusText, gradeLocally, MAX_FOCUS_TEXT, normalizeAnswer, priorities, questionBudget,
   QUIZ_KINDS, quizPrompt, type QuizItem, type QuizKind, type RawQuizItem } from './quiz-model';
 import type { PaneScope } from './pane-scope';
+import { badge, boardTitle, clearPulses, edgeNodes, outerOf, placeholders, pop, pulseEdge, revealLabel, shake, shapeNodeAt, shapeNodes, typed } from './quiz-canvas';
 import { showSourceTab } from './source-tabs';
+import { pageListeners } from './canvas-guidance';
 
 type Assistant = ReturnType<typeof setupAiAssistant>;
 
@@ -24,6 +26,10 @@ export type QuizHost = {
   current: () => string | undefined;
   /** Drawn shapes and connections, which the quiz blanks and highlights. */
   stage: HTMLElement;
+  /** Move the camera to show these drawn elements. */
+  frame: (targets: SVGGraphicsElement[]) => void;
+  /** Move the camera back to the whole board. */
+  overview: () => void;
   /** Open the Ask AI card on `target` with `question` ready to send. */
   askWhy: (target: AskTarget, question: string) => void;
   /** Project files the document links to, which a session can continue into. */
@@ -174,6 +180,13 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
   // ---- Canvas: blank labels on the board being quizzed and mark the element asked about. ----
   let blanking: { board: string; revealed: Set<string> } | undefined;
   let marked: AskTarget | undefined;
+  /** The shapes and connections a question is about stay lit, the rest dim. Candidates are the shapes the learner can
+   * pick, numbered like the options; hidden connections would give a next-step answer away. */
+  let spot: { board: string; shapes: Set<string>; edges: Set<string>; candidates: string[]; hidden: Set<string> } | undefined;
+  /** What an answer leaves on the canvas: the right shapes, and the one picked by mistake. */
+  let marks: { board: string; right: string[]; wrong?: string } | undefined;
+  /** The label the learner is typing, shown inside the blank shape. */
+  let typing = '';
   const saved = new WeakMap<Element, string | null>();
   function paint() {
     observer.disconnect();
@@ -206,17 +219,58 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
         if (id === marked.id && (!board || board === marked.board)) node.classList.add('zf-quiz-target');
       }
     }
-    host.stage.toggleAttribute('data-quiz', Boolean(blanking || marked));
+    for (const node of host.stage.querySelectorAll<SVGElement>('[data-shape-id]')) placeholders(node, node.hasAttribute('data-quiz-blank'));
+    for (const node of host.stage.querySelectorAll('.zf-quiz-dim, .zf-quiz-candidate, .zf-quiz-right, .zf-quiz-wrong, .zf-quiz-hidden'))
+      node.classList.remove('zf-quiz-dim', 'zf-quiz-candidate', 'zf-quiz-right', 'zf-quiz-wrong', 'zf-quiz-hidden');
+    for (const node of host.stage.querySelectorAll<SVGGraphicsElement>('[data-shape-id]')) {
+      const index = spot && (!node.dataset.shapeBoard || node.dataset.shapeBoard === spot.board) ? spot.candidates.indexOf(node.dataset.shapeId!) : -1;
+      badge(node, index >= 0 ? index + 1 : undefined);
+    }
+    if (spot) {
+      for (const node of shapeNodes(host.stage, spot.board)) {
+        const id = node.dataset.shapeId!;
+        const candidate = spot.candidates.includes(id);
+        if (candidate) node.classList.add('zf-quiz-candidate');
+        else if (!spot.shapes.has(id)) outerOf(node).classList.add('zf-quiz-dim');
+      }
+      for (const edge of edgeNodes(host.stage, spot.board)) {
+        const id = edge.dataset.connectionId!;
+        if (spot.hidden.has(id)) edge.classList.add('zf-quiz-hidden');
+        else if (!spot.edges.has(id)) edge.classList.add('zf-quiz-dim');
+      }
+    }
+    if (marks) for (const node of shapeNodes(host.stage, marks.board)) {
+      const id = node.dataset.shapeId!;
+      if (marks.right.includes(id)) outerOf(node).classList.add('zf-quiz-right');
+      else if (marks.wrong === id) outerOf(node).classList.add('zf-quiz-wrong');
+    }
+    paintTyping();
+    host.stage.toggleAttribute('data-quiz', Boolean(blanking || marked || spot || marks));
+    host.stage.toggleAttribute('data-quiz-pick', Boolean(spot?.candidates.length));
+    host.stage.toggleAttribute('data-quiz-blanking', Boolean(blank));
+    const state = ['data-quiz', 'data-quiz-pick'].map(name => host.stage.hasAttribute(name)).join();
+    if (state !== quizState) { quizState = state; host.stage.dispatchEvent(new Event('zf-quizchange')); }
     // The source names every shape, so it stays out of sight while labels are hidden.
     scope.root.toggleAttribute('data-quiz-hiding', Boolean(blank));
     const editor = scope.part('editor');
     if (editor) editor.inert = Boolean(blank);
     observe();
   }
+  /** Whether the canvas shows a quiz, and whether it takes picks, as the canvas guidance last heard. */
+  let quizState = '';
   // The canvas redraws on navigation and edits; paint the quiz back onto the new drawing.
   const observer = new MutationObserver(() => paint());
-  const observe = () => { if (blanking || marked) observer.observe(host.stage, { childList: true, subtree: true }); };
-  function clearCanvas() { blanking = undefined; marked = undefined; paint(); }
+  const observe = () => { if (blanking || marked || spot || marks) observer.observe(host.stage, { childList: true, subtree: true }); };
+  function clearCanvas() { blanking = undefined; marked = undefined; spot = undefined; marks = undefined; typing = ''; clearPulses(host.stage); paint(); }
+  /** The drawn shape for `id` on the board being quizzed. */
+  const nodeFor = (board: string, id: string) => shapeNodes(host.stage, board).find(node => node.dataset.shapeId === id);
+  function paintTyping() {
+    const current = item();
+    const target = current?.kind === 'label' && phase === 'asking' && blanking ? nodeFor(current.board, current.target.id) : undefined;
+    observer.disconnect();
+    typed(host.stage, target, target ? typing : '');
+    observe();
+  }
 
   // ---- Panel rendering ----
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => {
@@ -232,6 +286,8 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     return node;
   };
   const trail = (board: string) => breadcrumb(board, host.boards(), host.names()).join(' › ');
+  /** A key shown beside a control. The control's name stays its words. */
+  const key = (text: string) => { const node = el('kbd', 'ai-quiz-key', text); node.setAttribute('aria-hidden', 'true'); return node; };
 
   function statusLine() {
     const line = el('p', 'ai-quiz-status');
@@ -431,12 +487,14 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
       const group = el('div', 'ai-quiz-options');
       group.setAttribute('role', 'group');
       group.setAttribute('aria-labelledby', question.id);
-      for (const option of current.options) {
-        const choice = button(option.label, () => answer(option.id, option.label), 'ai-quiz-option');
+      current.options.forEach((option, index) => {
+        const choice = button('', () => answer(option.id, option.label), 'ai-quiz-option');
+        choice.append(key(String(index + 1)), el('span', undefined, option.label));
+        choice.dataset.option = option.id;
         choice.disabled = busy;
         group.append(choice);
-      }
-      card.append(group);
+      });
+      card.append(group, el('p', 'ai-quiz-keys', `Pick a numbered shape on the canvas, or press 1–${current.options.length}.`));
       submit = () => {};
     } else {
       const multiline = current.kind === 'explain';
@@ -447,6 +505,10 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
       input.placeholder = multiline ? 'Answer in your own words… (⌘Enter or Ctrl+Enter)' : 'Type the label… (Enter)';
       input.maxLength = multiline ? 4000 : 300;
       input.disabled = busy;
+      if (current.kind === 'label') {
+        input.value = typing;
+        input.addEventListener('input', () => { typing = input.value; paintTyping(); });
+      }
       const send = el('button', 'button-primary', busy ? 'Grading…' : 'Check');
       send.type = 'submit';
       send.disabled = busy;
@@ -463,6 +525,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     card.addEventListener('submit', event => { event.preventDefault(); submit(); });
     const footer = el('div', 'ai-quiz-actions');
     const skip = button(busy ? 'Cancel' : 'Skip question', () => busy ? active?.abort() : advance(false), 'button-quiet');
+    if (!busy && current.options) skip.append(key('S'));
     footer.append(skip);
     card.append(footer);
     return card;
@@ -488,6 +551,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     const actions = el('div', 'ai-quiz-actions');
     const last = session!.position + 1 >= session!.items.length;
     const next = button(last ? (session!.board + 1 >= session!.order.length ? 'Finish' : 'Next board') : 'Next question', () => advance(true), 'button-primary');
+    next.append(key('N'));
     actions.append(next);
     if (current.kind === 'label' && !result.correct && result.given) {
       actions.append(button('I was right', () => overrule(current), 'button-quiet'));
@@ -531,6 +595,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     const key = host.document();
     if (!key || !ready) return;
     active?.abort();
+    dropPrefetch();
     // A session carried into a linked file keeps its focus and formats, and starts at that file's root.
     const chosen = carry?.setup ?? { ...currentDraft(key).setup };
     const setup: QuizSetup = { start: carry ? undefined : chosen.start, focus: focusText(chosen.focus), formats: chosen.formats.length ? chosen.formats : [...QUIZ_KINDS] };
@@ -568,59 +633,103 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     paint();
   }
 
-  async function enterBoard() {
-    const current = session;
-    if (!current) return;
-    const assistant = host.assistant();
+  /** The first board from `index` on that gets questions, and the boards passed on the way: ones the learner knows well
+   * and checked lately, and ones that cannot take any chosen format. */
+  function nextQuizzable(current: Session, index: number) {
     const boards = host.boards();
     const chosen = current.setup?.formats ?? QUIZ_KINDS;
     const topic = current.setup?.focus ?? '';
-    for (;;) {
-      const id = current.order[current.board];
-      if (!id) { finish(); return; }
+    const skipped: string[] = [];
+    const unrelated: string[] = [];
+    for (; index < current.order.length; index++) {
+      const id = current.order[index]!;
       const board = boards.get(id);
+      if (!board) continue;
       // A board that cannot take any chosen format, such as next-step questions on a board without connections.
-      if (board && !boardFormats(board, chosen).length) { (current.unrelated ??= []).push(id); current.board++; continue; }
+      if (!boardFormats(board, chosen).length) { unrelated.push(id); continue; }
       // A focused quiz asks what the learner chose to practise, even on boards they know well.
       if (topic) break;
       const levels = mastery.levels(current.document, id);
       const last = mastery.lastChecked(current.document, id);
-      const budget = board ? questionBudget(board, levels, last !== undefined && Date.now() - last < RECENT_MS) : 0;
-      if (budget > 0) break;
-      current.skipped.push(id);
-      current.board++;
+      if (questionBudget(board, levels, last !== undefined && Date.now() - last < RECENT_MS) > 0) break;
+      skipped.push(id);
     }
-    const id = current.order[current.board]!;
+    return { index, skipped, unrelated };
+  }
+
+  type Fetched = { budget: number; formats: QuizKind[]; raw: RawQuizItem[] };
+  /** Ask the AI for one board's questions. */
+  async function request(assistant: Assistant, current: Session, id: string, signal: AbortSignal): Promise<Fetched> {
+    const boards = host.boards();
     const board = boards.get(id)!;
+    const topic = current.setup?.focus ?? '';
+    const levels = mastery.levels(current.document, id);
+    const budget = questionBudget(board, topic ? new Map() : levels, false);
+    const formats = boardFormats(board, current.setup?.formats ?? QUIZ_KINDS);
+    const focus = describeQuizBoard(board, breadcrumb(id, boards, host.names()), levels);
+    const data = await assistant.quiz('quiz', quizPrompt(budget, formats, priorities(board, levels), topic), focus, id, signal);
+    return { budget, formats, raw: Array.isArray(data.items) ? data.items as RawQuizItem[] : [] };
+  }
+
+  /** The next board's questions, asked for while the learner answers this board's, so the next board opens at once. */
+  let prefetched: { session: Session; id: string; controller: AbortController; result: Promise<Fetched> } | undefined;
+  function dropPrefetch() { prefetched?.controller.abort(); prefetched = undefined; }
+  function prefetchNext(current: Session) {
+    dropPrefetch();
+    const assistant = host.assistant();
+    const id = current.order[nextQuizzable(current, current.board + 1).index];
+    if (!assistant || !id) return;
+    const controller = new AbortController();
+    const result = request(assistant, current, id, controller.signal);
+    // A failed prefetch is asked again when the learner reaches that board.
+    result.catch(() => {});
+    prefetched = { session: current, id, controller, result };
+  }
+
+  async function enterBoard() {
+    const current = session;
+    if (!current) return;
+    const assistant = host.assistant();
+    const step = nextQuizzable(current, current.board);
+    current.skipped.push(...step.skipped);
+    (current.unrelated ??= []).push(...step.unrelated);
+    current.board = step.index;
+    const id = current.order[current.board];
+    if (!id) { finish(); return; }
+    const board = host.boards().get(id)!;
     current.items = [];
     current.position = 0;
     current.revealed = [];
     feedback = undefined;
     phase = 'loading';
-    marked = undefined;
-    blanking = undefined;
+    clearCanvas();
     render();
     persist();
+    boardTitle(host.stage, breadcrumb(id, host.boards(), host.names()).at(-1) ?? id, `Board ${current.board + 1} of ${current.order.length}`);
     const navigation = host.current() !== id ? host.navigate(id) : Promise.resolve();
     if (!assistant) { phase = 'idle'; render(); return; }
-    const controller = active = new AbortController();
+    const ready = prefetched?.session === current && prefetched.id === id ? prefetched : undefined;
+    if (ready) prefetched = undefined; else dropPrefetch();
+    const controller = active = ready?.controller ?? new AbortController();
     try {
-      const levels = mastery.levels(current.document, id);
-      const budget = questionBudget(board, topic ? new Map() : levels, false);
-      const focus = describeQuizBoard(board, breadcrumb(id, boards, host.names()), levels);
-      const formats = boardFormats(board, chosen);
-      const data = await assistant.quiz('quiz', quizPrompt(budget, formats, priorities(board, levels), topic), focus, id, controller.signal);
+      let fetched: Fetched;
+      try { fetched = await (ready?.result ?? request(assistant, current, id, controller.signal)); }
+      catch (error) {
+        // A prefetch that failed gets one fresh try, now that the learner is here.
+        if (!ready || controller.signal.aborted) throw error;
+        fetched = await request(assistant, current, id, controller.signal);
+      }
       await navigation;
       if (session !== current || controller.signal.aborted) return;
-      const raw = Array.isArray(data.items) ? data.items as RawQuizItem[] : [];
-      if (!raw.length && topic) {
+      const topic = current.setup?.focus ?? '';
+      if (!fetched.raw.length && topic) {
         // Nothing on this board relates to the focus: move on without a question.
         (current.unrelated ??= []).push(id);
         current.board++;
         await enterBoard();
         return;
       }
-      const items = acceptItems(raw, host.boards().get(id) ?? board).filter(entry => formats.includes(entry.kind)).slice(0, budget);
+      const items = acceptItems(fetched.raw, host.boards().get(id) ?? board).filter(entry => fetched.formats.includes(entry.kind)).slice(0, fetched.budget);
       if (!items.length) {
         message = { text: `The AI's questions for ${trail(id)} did not match the diagram, so that board was skipped.`, kind: 'info' };
         current.board++;
@@ -632,6 +741,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
       await showBoard();
       persist();
       ask();
+      prefetchNext(current);
     } catch (error) {
       // Skipping the board starts the next one at once; this request's failure no longer matters.
       if (session !== current || active !== controller) return;
@@ -641,6 +751,41 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
       clearCanvas();
       render();
     } finally { if (active === controller) active = undefined; }
+  }
+
+  /** Light the shapes a question is about and dim the rest; for a next-step question, hide where the arrows lead. */
+  function spotlight(current: QuizItem) {
+    const board = host.boards().get(current.board);
+    if (!board) { spot = undefined; return; }
+    const edges = board.diagram.connections;
+    const shapes = new Set<string>();
+    const lit = new Set<string>();
+    const hidden = new Set<string>();
+    const candidates = current.options?.map(option => option.id) ?? [];
+    const around = (id: string) => {
+      shapes.add(id);
+      for (const edge of edges) if (edge.src === id || edge.dst === id) { shapes.add(edge.src); shapes.add(edge.dst); lit.add(edge.id); }
+    };
+    if (current.target.kind === 'connection') {
+      const edge = edges.find(entry => entry.id === current.target.id);
+      if (edge) { shapes.add(edge.src); shapes.add(edge.dst); lit.add(edge.id); }
+    } else if (current.kind === 'next') {
+      shapes.add(current.target.id);
+      for (const edge of edges) if (edge.src === current.target.id) hidden.add(edge.id);
+    } else if (current.kind !== 'choice') around(current.target.id);
+    spot = { board: current.board, shapes, edges: lit, candidates, hidden };
+  }
+
+  /** Point the camera at what the current question is about. */
+  function frameQuestion() {
+    const here = spot;
+    if (!here) return;
+    requestAnimationFrame(() => {
+      if (spot !== here) return;
+      const ids = new Set([...here.shapes, ...here.candidates]);
+      const nodes = shapeNodes(host.stage, here.board).filter(node => ids.has(node.dataset.shapeId!)).map(outerOf);
+      if (nodes.length) host.frame(nodes);
+    });
   }
 
   function ask() {
@@ -654,8 +799,38 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     marked = current.kind === 'choice' ? undefined : current.target;
     // Once the label questions are done, the board fills back in for the rest.
     if (blanking && current.kind !== 'label') blanking = undefined;
+    marks = undefined;
+    typing = '';
+    clearPulses(host.stage);
+    spotlight(current);
     paint();
     render();
+    frameQuestion();
+  }
+
+  /** Leave the answer on the canvas: light the right shapes, shake a wrong pick, bring a hidden label back, and run
+   * along the arrow a next-step question was about. */
+  function showResult(current: QuizItem, result: Feedback, picked: string) {
+    const board = current.board;
+    const right = current.kind === 'next' || current.kind === 'choice' ? current.answer.ids ?? []
+      : current.target.kind === 'shape' && result.correct ? [current.target.id] : [];
+    const wrong = result.correct ? undefined : current.kind === 'next' || current.kind === 'choice' ? picked
+      : current.kind === 'label' ? current.target.id : undefined;
+    marks = { board, right, wrong };
+    // The picks are made: every option stays lit, and the arrows a next-step question hid come back.
+    if (spot) spot = { ...spot, shapes: new Set([...spot.shapes, ...spot.candidates]), candidates: [], hidden: new Set() };
+    typing = '';
+    paint();
+    const target = nodeFor(board, current.target.id);
+    if (current.kind === 'label' && target) revealLabel(target);
+    if (wrong) { const node = nodeFor(board, wrong); if (node) shake(node); }
+    for (const id of right) { const node = nodeFor(board, id); if (node) pop(node); }
+    if (current.kind === 'next') {
+      const branch = current.branch ? normalizeAnswer(current.branch) : undefined;
+      const edge = host.boards().get(board)?.diagram.connections.find(entry => entry.src === current.target.id && right.includes(entry.dst)
+        && (!branch || normalizeAnswer(entry.label ?? '') === branch));
+      if (edge) pulseEdge(edgeNodes(host.stage, board).find(node => node.dataset.connectionId === edge.id));
+    }
   }
 
   async function answer(value: string, shown: string) {
@@ -689,7 +864,8 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     }
     message = undefined;
     record(current, result.correct, result.verdict !== 'partly');
-    if (current.kind === 'label') { session.revealed.push(current.target.id); blanking?.revealed.add(current.target.id); paint(); }
+    if (current.kind === 'label') { session.revealed.push(current.target.id); blanking?.revealed.add(current.target.id); }
+    showResult(current, result, value);
     feedback = result;
     phase = 'feedback';
     persist();
@@ -713,6 +889,10 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     const retry = session.items.findIndex((entry, index) => index > session!.position && entry.retry && entry.target.id === current.target.id && entry.kind === current.kind);
     if (retry >= 0) session.items.splice(retry, 1);
     feedback = { ...feedback, correct: true, text: current.explanation };
+    marks = { board: current.board, right: [current.target.id] };
+    paint();
+    const node = nodeFor(current.board, current.target.id);
+    if (node) pop(node);
     persist();
     render();
   }
@@ -746,7 +926,9 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
 
   function finish() {
     if (!session) return;
+    dropPrefetch();
     clearCanvas();
+    host.overview();
     saveSession(session.document, undefined);
     phase = 'done';
     const plural = (count: number) => `${count} board${count === 1 ? '' : 's'}`;
@@ -759,6 +941,8 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
 
   function end(keep = true) {
     active?.abort();
+    dropPrefetch();
+    if (phase !== 'idle' && phase !== 'done') host.overview();
     clearCanvas();
     if (session && keep && phase !== 'done') persist();
     phase = 'idle';
@@ -790,6 +974,59 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     render();
   }
 
+  // ---- Answer from the canvas and the keyboard ----
+  const events = new AbortController();
+  const asking = () => Boolean(session) && phase === 'asking';
+  const typingTarget = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
+  /** Pick a shape: answer when it is one of the options, or shake it when it is not. */
+  function pick(node: SVGElement) {
+    const current = item();
+    if (!current || !asking()) return;
+    const id = node.dataset.shapeId!;
+    if (node.dataset.shapeBoard && node.dataset.shapeBoard !== current.board) return;
+    const option = current.options?.find(entry => entry.id === id);
+    if (option) { void answer(option.id, option.label); return; }
+    if (current.options) { shake(node); return; }
+    // Typed answers stay in the panel; a click on the canvas goes back there.
+    section.querySelector<HTMLElement>('.ai-quiz-input')?.focus({ preventScroll: true });
+  }
+  // The window sees these first, so a quiz click on a shape never drills into its board or selects it for editing.
+  let pressed: { x: number; y: number } | undefined;
+  // Page-level, but only while this pane is shown, like the canvas's other page listeners.
+  pageListeners(host.stage, paused => {
+    const signal = AbortSignal.any([paused, events.signal]);
+    window.addEventListener('pointerdown', event => {
+      pressed = event.target instanceof Node && host.stage.contains(event.target) ? { x: event.clientX, y: event.clientY } : undefined;
+    }, { capture: true, signal });
+    window.addEventListener('click', event => {
+      if (!session || (phase !== 'asking' && phase !== 'grading')) return;
+      const node = shapeNodeAt(event.target);
+      if (!node || !host.stage.contains(node)) return;
+      // A drag pans the canvas; the viewport drops the click that ends it.
+      if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) >= 5) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      pick(node);
+    }, { capture: true, signal });
+    window.addEventListener('keydown', event => {
+      if (!session || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || typingTarget(event.target)) return;
+      if (!(event.target instanceof Node) || !(scope.root.contains(event.target) || event.target === document.body)) return;
+      const current = item();
+      const claim = () => { event.preventDefault(); event.stopImmediatePropagation(); };
+      const shape = host.stage.contains(event.target) ? shapeNodeAt(event.target) : null;
+      if (asking() && current) {
+        const number = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
+        const option = current.options?.[number];
+        if (option) { claim(); if (!event.repeat) void answer(option.id, option.label); return; }
+        if (shape && (event.key === 'Enter' || event.key === ' ')) { claim(); if (!event.repeat) pick(shape); return; }
+        if (event.key.toLowerCase() === 's' && !event.shiftKey) { claim(); if (!event.repeat) advance(false); return; }
+      } else if (phase === 'feedback' && !event.shiftKey && !event.repeat) {
+        const onButton = event.target instanceof Element && Boolean(event.target.closest('button, a, summary'));
+        if (event.key.toLowerCase() === 'n' || event.key === 'Enter' && !onButton) { claim(); advance(true); }
+      }
+    }, { capture: true, signal });
+  });
+
   selectTab('ask');
   return {
     /** Open the panel on the Quiz tab. */
@@ -805,6 +1042,6 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
       if (moving) void carryOn();
     },
     isRunning: () => phase !== 'idle' && phase !== 'done',
-    dispose() { active?.abort(); observer.disconnect(); clearCanvas(); tabs.remove(); section.remove(); },
+    dispose() { active?.abort(); dropPrefetch(); events.abort(); observer.disconnect(); clearCanvas(); tabs.remove(); section.remove(); },
   };
 }
