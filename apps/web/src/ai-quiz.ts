@@ -408,7 +408,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     const progress = el('p', 'ai-quiz-progress');
     if (session) {
       const total = session.items.length;
-      progress.textContent = `Board ${session.board + 1} of ${session.order.length}${total ? ` · Question ${Math.min(session.position + 1, total)} of ${total}` : ''} · ${session.right}/${session.asked} right`;
+      progress.textContent = `Board ${session.board + 1} of ${session.order.length}${total ? ` · Question ${Math.min(session.position + 1, total)} of ${total}` : ''}${session.asked ? ` · ${session.right}/${session.asked} right` : ''}`;
     }
     const controls = el('div', 'ai-quiz-controls');
     controls.append(button('Skip board', skipBoard, 'button-quiet'), button('End quiz', () => end(), 'button-quiet'));

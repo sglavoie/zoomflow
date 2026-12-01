@@ -125,6 +125,8 @@ test('Quiz pauses on a board and resumes there after a reload', async ({ page })
   await page.getByRole('tab', { name: 'Quiz' }).click();
   const quiz = page.getByRole('tabpanel', { name: 'Quiz' });
   await quiz.getByRole('button', { name: 'Start quiz' }).click();
+  // No score until something has been answered.
+  await expect(quiz.locator('.ai-quiz-progress')).toHaveText('Board 1 of 1 · Question 1 of 2');
   await quiz.getByRole('button', { name: 'Beta' }).click();
   await quiz.getByRole('button', { name: 'Next question' }).click();
   await expect(quiz.locator('.ai-quiz-question')).toHaveText('Which comes first?');
