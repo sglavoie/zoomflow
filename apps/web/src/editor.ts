@@ -24,6 +24,8 @@ export type SourceEditorOptions = {
   sourceClicked?: (position: number) => void;
   format: () => void;
   reveal: () => void;
+  /** Bring the editor into view before it takes focus, for example from behind another tab. */
+  show?: () => void;
   /** Accessible name of the editable source. */
   label?: string;
 };
@@ -37,8 +39,10 @@ export class SourceEditor {
   private currentKey = '';
   private updating = false;
   private diagnosticsRequest = 0;
+  private readonly show: () => void;
   private readonly documents = new Map<string, { state: EditorState; scroll: ReturnType<EditorView['scrollSnapshot']> }>();
-  constructor(parent: HTMLElement, { source = '', panelId, changed, selected, sourceClicked, format, reveal, label = 'D2 source' }: SourceEditorOptions) {
+  constructor(parent: HTMLElement, { source = '', panelId, changed, selected, sourceClicked, format, reveal, show = () => {}, label = 'D2 source' }: SourceEditorOptions) {
+    this.show = show;
     this.extensions = [
         basicSetup, d2Language, lintGutter(), EditorView.lineWrapping, hangingIndentation, aiHighlights, boardFocus,
         codeFolding({ placeholderDOM: (view, unfold) => {
@@ -130,7 +134,7 @@ export class SourceEditor {
     ++this.diagnosticsRequest;
     if (restore) this.view.dispatch(setDiagnostics(this.view.state, []));
     // Keep focus with the picker, diagram, or editor that initiated the switch.
-    if (editing) this.view.focus();
+    if (editing) { this.show(); this.view.focus(); }
     else if (active === document.body) (document.activeElement as HTMLElement | null)?.blur();
     else if (active?.isConnected && (active instanceof HTMLElement || active instanceof SVGElement)) active.focus({ preventScroll: true });
   }
@@ -161,6 +165,7 @@ export class SourceEditor {
     const first = this.view.state.field(aiHighlights).iter();
     if (!first.value) return;
     const line = this.view.state.doc.lineAt(first.from);
+    this.show();
     this.view.dispatch({ selection: { anchor: line.from, head: line.to }, scrollIntoView: true });
     this.view.focus();
   }
@@ -196,6 +201,7 @@ export class SourceEditor {
   select(range: SourceRange, focus: boolean) {
     this.selectingShape = true;
     try {
+      if (focus) this.show();
       this.view.dispatch({ selection: { anchor: range.from, head: range.to }, scrollIntoView: true });
       if (focus) this.view.focus();
     } finally { this.selectingShape = false; }
@@ -239,6 +245,7 @@ export class SourceEditor {
     if (!items.length) this.diagnosticList.textContent = 'No diagnostics.';
   }
   showDiagnostics() {
+    this.show();
     this.panel.hidden = false;
     (this.diagnosticList.querySelector('button') ?? this.panel.querySelector('button'))?.focus();
   }

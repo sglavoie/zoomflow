@@ -7,6 +7,7 @@ import { quizMastery, type MasteryLevel } from './quiz-mastery';
 import { acceptItems, answerText, boardFormats, boardOrder, describeQuizBoard, focusText, gradeLocally, MAX_FOCUS_TEXT, priorities, questionBudget,
   QUIZ_KINDS, quizPrompt, type QuizItem, type QuizKind, type RawQuizItem } from './quiz-model';
 import type { PaneScope } from './pane-scope';
+import { showSourceTab } from './source-tabs';
 
 type Assistant = ReturnType<typeof setupAiAssistant>;
 
@@ -85,7 +86,7 @@ const KIND_NAMES: Record<QuizItem['kind'], string> = { label: 'Name the hidden s
 
 /** The Quiz tab of the AI panel: a session that walks the document's boards on the canvas, asking AI-written questions
  * that the diagram itself grades, and remembers what the learner knows. */
-export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: QuizHost) {
+export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost) {
   const mastery = quizMastery();
   const form = panel.querySelector<HTMLFormElement>('[data-part="ai-form"]')!;
   const tabs = document.createElement('div');
@@ -94,44 +95,52 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
   tabs.setAttribute('aria-label', 'AI tools');
   const askTab = document.createElement('button');
   const quizTab = document.createElement('button');
+  const settingsTab = document.createElement('button');
   const section = document.createElement('section');
   section.className = 'ai-quiz';
   section.id = scope.id('ai-quiz');
   section.hidden = true;
   form.id ||= scope.id('ai-form');
-  for (const [tab, label, controls] of [[askTab, 'Ask', form.id], [quizTab, 'Quiz', section.id]] as const) {
+  const settings = scope.part('ai-settings');
+  const views = { ask: [askTab, form], quiz: [quizTab, section], settings: [settingsTab, settings] } as const;
+  type View = keyof typeof views;
+  const order = Object.keys(views) as View[];
+  for (const name of order) {
+    const [tab, view] = views[name];
     tab.type = 'button';
     tab.className = 'ai-tab';
-    tab.id = scope.id(`ai-tab-${label.toLowerCase()}`);
-    tab.textContent = label;
+    tab.id = scope.id(`ai-tab-${name}`);
+    tab.textContent = name[0].toUpperCase() + name.slice(1);
     tab.setAttribute('role', 'tab');
-    tab.setAttribute('aria-controls', controls);
+    tab.setAttribute('aria-controls', view.id);
     tabs.append(tab);
+    view.setAttribute('role', 'tabpanel');
+    view.setAttribute('aria-labelledby', tab.id);
   }
-  form.setAttribute('role', 'tabpanel');
-  form.setAttribute('aria-labelledby', askTab.id);
-  section.setAttribute('role', 'tabpanel');
-  section.setAttribute('aria-labelledby', quizTab.id);
-  panel.querySelector(':scope > summary')!.after(tabs);
+  panel.prepend(tabs);
   form.after(section);
 
-  function selectTab(quiz: boolean, focus = false) {
-    askTab.setAttribute('aria-selected', String(!quiz));
-    quizTab.setAttribute('aria-selected', String(quiz));
-    askTab.tabIndex = quiz ? -1 : 0;
-    quizTab.tabIndex = quiz ? 0 : -1;
-    form.hidden = quiz;
-    section.hidden = !quiz;
-    panel.dataset.tab = quiz ? 'quiz' : 'ask';
-    if (focus) (quiz ? quizTab : askTab).focus();
-    if (quiz) { if (phase === 'idle' || phase === 'done') render(); void checkReady(); }
+  let current: View = 'ask';
+  function selectTab(name: View, focus = false) {
+    current = name;
+    for (const key of order) {
+      const [tab, view] = views[key];
+      tab.setAttribute('aria-selected', String(key === name));
+      tab.tabIndex = key === name ? 0 : -1;
+      view.hidden = key !== name;
+    }
+    panel.dataset.tab = name;
+    if (focus) views[name][0].focus();
+    if (name === 'quiz') { if (phase === 'idle' || phase === 'done') render(); void checkReady(); }
   }
-  askTab.addEventListener('click', () => selectTab(false));
-  quizTab.addEventListener('click', () => selectTab(true));
+  for (const name of order) views[name][0].addEventListener('click', () => selectTab(name));
   tabs.addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
-    selectTab(event.key === 'ArrowRight' || event.key === 'End' ? true : event.key === 'ArrowLeft' || event.key === 'Home' ? false : !section.hidden, true);
+    const at = order.indexOf(current);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? order.length - 1
+      : (at + (event.key === 'ArrowRight' ? 1 : -1) + order.length) % order.length;
+    selectTab(order[next], true);
   });
 
   let phase: Phase = 'idle';
@@ -781,10 +790,10 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLDetailsElement, host: Q
     render();
   }
 
-  selectTab(false);
+  selectTab('ask');
   return {
     /** Open the panel on the Quiz tab. */
-    open() { panel.open = true; selectTab(true, true); panel.scrollIntoView({ block: 'nearest' }); },
+    open() { showSourceTab(scope.root, 'ai'); selectTab('quiz', true); },
     /** The pane shows another document: stop asking, keep the session to resume. */
     documentSwitched() {
       const moving = carry;

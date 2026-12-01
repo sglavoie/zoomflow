@@ -13,16 +13,14 @@ test('query history survives reload and loads a previous query for editing befor
     await route.fulfill({ json: { reply: 'Explained.', source: null } });
   });
   await page.goto('/'); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await expect(page.getByRole('combobox', { name: 'Previous queries' })).toBeHidden();
   const query = 'Explain this diagram\nand suggest improvements';
   await page.locator('#ai-prompt').fill(query);
   await page.locator('#ai-send').click();
   await expect(page.locator('#ai-prompt')).toHaveValue('');
   await page.reload(); await previewReady(page);
-  if (!await page.locator('#ai-assistant').evaluate((node: HTMLDetailsElement) => node.open)) {
-    await page.locator('#ai-assistant > summary').click();
-  }
+  await page.locator('#source-tab-ai').click();
   const history = page.getByRole('combobox', { name: 'Previous queries' });
   await expect(history).toBeEnabled();
   await expect(page.locator('#ai-prompt')).toHaveValue('');
@@ -55,15 +53,17 @@ test('AI updates the current diagram and keeps the edit undoable', async ({ page
   });
   await page.goto('/');
   await expect(page.locator('#viewer')).toHaveAttribute('aria-busy', 'false');
-  await page.locator('#ai-assistant > summary').click();
-  await page.locator('.ai-settings summary').click();
+  await page.locator('#source-tab-ai').click();
+  await page.locator('#ai-tab-settings').click();
   await page.getByLabel('AI', { exact: true }).selectOption('codex');
   await expect(page.locator('#ai-claude-config')).toBeHidden();
   await page.locator('#ai-environment').fill('TEST_VALUE=codex');
+  await page.locator('#ai-tab-ask').click();
   await page.getByRole('textbox', { name: 'Ask AI about this diagram' }).fill('Replace it with a note');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.locator('#ai-status')).toContainText('Diagram updated. Added a note.');
   await expect(page.locator('.zf-stage')).toContainText('Added by AI');
+  await page.locator('#source-tab-source').click();
   await source(page).focus();
   await source(page).press('ControlOrMeta+z');
   await expect(page.locator('.zf-stage')).toContainText('Checkout');
@@ -90,10 +90,10 @@ test('asking AI to fix diagnostics includes all current lint issues and enabled 
     const text = view.state.doc.toString().replace('link: _;', '');
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
   });
-  await page.locator('#lint-details > summary').click();
+  await page.locator('#source-tab-lint').click();
   await page.getByLabel('Check parent backlinks').check();
   await expect(page.locator('#lint-summary')).toHaveText('1 lint error, 2 warnings');
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.locator('#ai-prompt').fill('Fix the diagnostics issues');
   await page.locator('#ai-send').click();
   await expect(page.locator('#ai-status')).toContainText('Diagram updated.');
@@ -111,11 +111,13 @@ test('AI checks diagnostics for edits submitted before the preview debounce', as
     await route.fulfill({ json: { reply: 'Found the broken link.', source: null } });
   });
   await page.goto('/'); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await expect(page.locator('#ai-send')).toBeEnabled();
   await page.clock.install();
   await page.clock.pauseAt(new Date());
+  await page.locator('#source-tab-source').click();
   await source(page).fill('a.link: layers.missing');
+  await page.locator('#source-tab-ai').click();
   await page.locator('#ai-prompt').fill('Explain the diagnostics');
   await page.locator('#ai-send').click();
   await expect(page.locator('#ai-status')).toHaveText('Found the broken link.');
@@ -132,7 +134,7 @@ test('AI receives compiler errors and clears them after a repair', async ({ page
   await page.goto('/'); await previewReady(page);
   await source(page).fill('broken: {');
   await expect(page.locator('#compile-error')).toBeVisible();
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.locator('#ai-prompt').fill('Fix the diagnostics issues');
   await page.locator('#ai-send').click();
   await expect(page.locator('#ai-status')).toContainText('Closed the map.');
@@ -155,9 +157,10 @@ test('AI errors and stale responses leave the source alone', async ({ page }) =>
   });
   await page.goto('/');
   await expect(page.locator('#viewer')).toHaveAttribute('aria-busy', 'false');
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.getByRole('textbox', { name: 'Ask AI about this diagram' }).fill('Change it');
   await page.getByRole('button', { name: 'Send' }).click();
+  await page.locator('#source-tab-source').click();
   await source(page).focus();
   await source(page).press('ControlOrMeta+a');
   await page.keyboard.insertText('fresh: Kept');
@@ -172,11 +175,12 @@ test('invalid AI D2 is reported without replacing the diagram', async ({ page })
     body: JSON.stringify({ reply: 'Changed it.', source: 'broken: {' }) }));
   await page.goto('/');
   await expect(page.locator('#viewer')).toHaveAttribute('aria-busy', 'false');
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.getByRole('textbox', { name: 'Ask AI about this diagram' }).fill('Change it');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.locator('#ai-status')).toContainText('AI returned invalid D2');
   await expect(page.locator('.zf-stage')).toContainText('Checkout');
+  await page.locator('#source-tab-source').click();
   await expect(source(page)).toContainText('Checkout');
 });
 
@@ -184,9 +188,10 @@ test('CLI failures are shown beside the prompt', async ({ page }) => {
   await page.route('**/api/ai', (route) => route.fulfill({ status: 500, contentType: 'application/json',
     body: JSON.stringify({ error: 'codex is not installed or is not on the server PATH.' }) }));
   await page.goto('/'); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
-  await page.locator('.ai-settings summary').click();
+  await page.locator('#source-tab-ai').click();
+  await page.locator('#ai-tab-settings').click();
   await page.getByLabel('AI', { exact: true }).selectOption('codex');
+  await page.locator('#ai-tab-ask').click();
   await page.getByRole('textbox', { name: 'Ask AI about this diagram' }).fill('Add a node');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.locator('#ai-status')).toHaveAttribute('role', 'alert');
@@ -202,7 +207,7 @@ test('AI availability is checked before composing a prompt and can be retried', 
   await page.route('**/api/ai/status', (route) => available ? route.fulfill({ json: { available } })
     : route.fulfill({ status: 502, contentType: 'text/html', body: '<!doctype html><title>Bad gateway</title>' }));
   await page.goto('/'); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await expect(page.locator('#ai-availability')).toContainText('pnpm dev');
   await expect(page.locator('#ai-prompt')).toBeDisabled();
   await expect(page.locator('#ai-send')).toBeDisabled();
@@ -221,9 +226,9 @@ test('provider readiness follows the selected CLI and explains sign-in failures'
         : { available: true }) });
   });
   await page.goto('/'); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await expect(page.locator('#ai-prompt')).toBeEnabled();
-  await page.locator('.ai-settings summary').click();
+  await page.locator('#ai-tab-settings').click();
   await page.getByLabel('AI', { exact: true }).selectOption('codex');
   await expect(page.locator('#ai-availability')).toContainText('Sign in with codex login');
   await expect(page.locator('#ai-send')).toBeDisabled();
@@ -240,7 +245,7 @@ test('cancel keeps the prompt and ignores a late AI response', async ({ page }) 
   });
   await page.goto('/');
   await expect(page.locator('#preview-status')).toHaveText('Preview ready');
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.locator('#ai-prompt').fill('Make a change');
   await page.locator('#ai-send').click();
   await expect(page.locator('#ai-elapsed')).toHaveText(/[1-9]\d*s elapsed/);
@@ -259,7 +264,7 @@ test('explicit AI undo restores source and is retired after subsequent edits', a
     body: JSON.stringify({ reply: 'Changed.', source: 'ai: Replacement' }) }));
   await page.goto('/');
   await expect(page.locator('#preview-status')).toHaveText('Preview ready');
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   const send = async () => {
     await page.locator('#ai-prompt').fill('Replace the diagram');
     await page.locator('#ai-send').click();
@@ -269,6 +274,7 @@ test('explicit AI undo restores source and is retired after subsequent edits', a
   await page.getByRole('button', { name: 'Undo AI change' }).click();
   await expect(page.locator('.zf-stage')).toContainText('Checkout');
   await send();
+  await page.locator('#source-tab-source').click();
   await source(page).fill('mine: Later edit');
   await expect(page.getByRole('button', { name: 'Undo AI change' })).toBeHidden();
   await expect(page.locator('.zf-stage')).toContainText('Later edit');
@@ -279,7 +285,7 @@ test('AI server failures explain recovery and hide technical details initially',
   await stubAiStatus(page);
   await page.route('**/api/ai/status', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html></html>' }));
   await page.goto('/'); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await expect(page.locator('#ai-availability')).toContainText('pnpm dev');
   await expect(page.locator('#ai-availability')).not.toContainText('Unexpected token');
   const details = page.locator('#ai-assistant .ai-error-details');
@@ -300,7 +306,7 @@ test('AI availability timeouts offer a retry without exposing abort exceptions',
   await page.route('**/api/ai/status', async route => { await gate; await route.fulfill({ json: { available: true } }); });
   try {
     await page.goto('/'); await previewReady(page);
-    await page.locator('#ai-assistant > summary').click();
+    await page.locator('#source-tab-ai').click();
     await page.clock.fastForward(8000);
     await expect(page.locator('#ai-availability')).toContainText('timed out');
     await expect(page.locator('#ai-availability')).not.toContainText('AbortError');
@@ -315,7 +321,7 @@ test('a static build without the AI endpoint explains that AI needs the local se
     return route.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html><title>Not found</title>' });
   });
   await page.goto('/'); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await expect(page.locator('#ai-availability')).toHaveText('AI is not available in this build. Run Zoomflow locally with pnpm dev to ask Claude Code or Codex.');
   await expect(page.locator('#ai-prompt')).toBeDisabled();
   await expect(page.locator('#ai-send')).toBeDisabled();
@@ -332,7 +338,7 @@ test('switching documents cancels a running AI request with its own explanation'
     await route.fulfill({ json: { reply: 'Changed.', source: 'late: Wrong' } }).catch(() => {});
   });
   await page.goto('/'); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.locator('#ai-prompt').fill('Make a change');
   await page.locator('#ai-send').click();
   await expect(page.locator('#ai-cancel')).toBeVisible();
@@ -342,6 +348,7 @@ test('switching documents cancels a running AI request with its own explanation'
   await expect(page.locator('#ai-prompt')).toHaveValue('Make a change');
   release();
   await previewReady(page);
+  await page.locator('#source-tab-source').click();
   await expect(source(page)).toHaveText('other: Unrelated');
   await expect(page.locator('.zf-stage')).not.toContainText('Wrong');
 });

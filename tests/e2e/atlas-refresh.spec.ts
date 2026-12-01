@@ -102,7 +102,7 @@ test('review F5 atlas map rejects AI source changes', async ({ page }) => {
   await expect(stage.locator('a[data-file]')).toHaveCount(5);
   const map = await editorText(page);
 
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   const prompt = page.getByRole('textbox', { name: 'Ask AI about this diagram' });
   await prompt.fill('Rename the home file');
   await page.getByRole('button', { name: 'Send' }).click();

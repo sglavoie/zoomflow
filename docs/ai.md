@@ -2,7 +2,7 @@
 
 The collapsed **Ask AI** panel above the editor can send the current source, active board, diagnostics, and
 your prompt to either Claude Code or Codex. Start the local app with `pnpm dev`,
-install and sign in to the chosen CLI, select it under **AI settings**, and click **Send** or press ⌘Enter (Ctrl+Enter on Windows and
+install and sign in to the chosen CLI, select it on the **Settings** tab of **Ask AI**, and click **Send** or press ⌘Enter (Ctrl+Enter on Windows and
 Linux) in the prompt. Zoomflow
 runs `claude -p` or `codex exec` through a local Vite endpoint. A valid replacement
 source becomes one undoable editor edit and updates the preview; questions can
@@ -18,10 +18,13 @@ loads never run the CLI. Running requests show
 elapsed time and a **Cancel** button; cancellation
 stops the local CLI request and keeps the prompt for retry. **Undo AI change** restores
 the previous source after an applied change and disappears when you edit or switch
-documents; the normal editor undo history remains available. The AI panel and optional lint controls start collapsed so the
-source editor stays visible. The prompt and Send/Cancel share a compact row above
-availability and settings, including on phones. Additional settings scroll below
-the composer; a bottom shadow indicates more content.
+documents; the normal editor undo history remains available. **Source**, **Ask AI**
+and **Lint options** are tabs above the editor, and the selected one fills the
+source pane, so the AI panel never squeezes the editor. The pane opens on
+**Source**. The AI reply, the change summary and **Undo AI change** stay above every
+tab; click the change summary to jump to the changed lines in **Source**. The prompt
+and Send/Cancel share a compact row above the availability line, including on
+phones.
 
 Compiler errors and enabled lint checks across the current document's boards are
 included automatically, with severity, rule names, and file locations when available.
@@ -49,7 +52,7 @@ the previous review controls until a new edit supersedes them. Separate edits ke
 unchanged lines, selection, and the editor's scroll anchor intact. Large rewrites
 may be grouped into a single highlighted region.
 
-Provider and environment fields are under **AI settings**.
+Provider and environment fields are on the **Settings** tab, beside **Ask** and **Quiz**; they apply to both.
 For Claude Code, the `CLAUDE_CONFIG_DIR` field starts blank: Claude Code then uses
 `CLAUDE_CONFIG_DIR` from the shared field below, else the one the local server was
 started with, else `~/.claude`. `~` expands to your home directory, and relative
@@ -102,7 +105,7 @@ Questions never change the diagram on their own. When an answer suggests a chang
 undoable edit, with the panel's highlights and **Undo AI change**. If you edit the
 diagram after asking, the button is disabled; ask again for a change that fits.
 Escape cancels a running question, or closes the card and returns focus to the
-element. **Open in AI panel** moves the question to the panel above the editor.
+element. **Open in AI panel** moves the question to the **Ask AI** tab of the source pane.
 
 **Pin as note** writes the latest answer as the element's D2 `tooltip`, shortened
 to one plain line of up to 400 characters, so it shows on hover in the preview
@@ -116,7 +119,7 @@ needs `pnpm dev`.
 
 ## Quiz yourself
 
-Open **Ask AI about this diagram** and choose the **Quiz** tab to test yourself on
+Open the **Ask AI** tab and choose **Quiz** to test yourself on
 the whole document. A session visits each board in turn, from the root down
 through its detail boards, and the canvas moves with it. Boards with fewer than
 two shapes are left out. For each board the AI writes three to six questions,
@@ -182,7 +185,7 @@ rest of AI, the Quiz tab needs the local server and explains this without it.
 
 By default the AI answers from the diagram source and diagnostics, so it can't answer
 requests that need your files, such as "diagram the latest five features in this
-repository". Check **Full access (bypass permissions)** under **AI settings** to let
+repository". Check **Full access (bypass permissions)** on the **Settings** tab to let
 it read and change files and run commands without asking: Zoomflow starts Claude
 Code with `--dangerously-skip-permissions` and Codex with
 `--dangerously-bypass-approvals-and-sandbox`. The CLI starts in the **Working

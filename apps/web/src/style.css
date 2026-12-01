@@ -1199,12 +1199,10 @@ body.file-drop-active::after {
   pointer-events: none;
 }
 .header-more-content[hidden],
-[data-part="ai-assistant"]:not([open]) [data-part="ai-form"],
-[data-part="ai-assistant"]:not([open]) .ai-tabs,
-[data-part="ai-assistant"]:not([open]) .ai-quiz,
 [data-part="ai-form"][hidden],
+[data-part="ai-settings"][hidden],
 .ai-quiz[hidden],
-[data-part="lint-details"]:not([open]) .lint-controls {
+.source-panel[hidden] {
   display: none;
 }
 button,
@@ -1837,18 +1835,22 @@ footer {
 #reference-status:not(:empty) {
   padding-block: 6px;
 }
+/* The tabs and the source actions share one row. When the pane is too narrow, wrap-reverse puts the actions on
+   their own line above the tabs, so the tabs always sit on the row's bottom border. */
 .pane-title {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: wrap-reverse;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
-  padding: var(--space-2) var(--space-4) var(--space-1);
+  gap: 0 var(--space-3);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--border);
   font-weight: 600;
 }
 .pane-actions {
   display: flex;
   gap: 6px;
   margin-left: auto;
+  padding-block: var(--space-2);
 }
 .pane-actions button {
   white-space: nowrap;
@@ -1916,25 +1918,31 @@ footer {
 [data-part="activity-status"][data-kind="error"] {
   color: var(--danger-text);
 }
-.source-tools {
-  flex: 0 1 auto;
-  max-height: 35%;
+/* Source, Ask AI and Lint options share the pane below one tab strip; the selected panel takes the full height. */
+.source-tabs {
+  align-self: stretch;
+  display: flex;
+  gap: var(--space-1);
+  /* Line the first label up with the status text below. */
+  margin-left: calc(-1 * var(--space-2));
+}
+.source-tab {
+  min-height: 36px;
+  font-weight: 400;
+  padding: 2px var(--space-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+}
+[data-part="ai-assistant"],
+[data-part="lint-details"] {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 0 var(--space-1);
-  scrollbar-gutter: stable;
-}
-.source-tools[data-overflow="true"] {
-  box-shadow: inset 0 -8px 8px -8px var(--muted);
-}
-.source-tools > details {
-  min-width: 0;
-}
-.source-tools > details[open] {
-  flex-basis: 100%;
 }
 [data-part="ai-form"] {
   display: flex;
@@ -1942,27 +1950,7 @@ footer {
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
 }
-[data-part="ai-assistant"] > summary,
-[data-part="lint-details"] > summary {
-  cursor: pointer;
-  list-style: none;
-  padding: var(--space-1) var(--space-4) var(--space-2);
-  font-size: var(--font-size-sm);
-}
-[data-part="ai-assistant"] > summary::-webkit-details-marker {
-  display: none;
-}
-[data-part="ai-assistant"] > summary::before,
-[data-part="lint-details"] > summary::before {
-  content: "▸";
-  margin-right: 6px;
-  color: var(--muted);
-}
-[data-part="ai-assistant"][open] > summary::before,
-[data-part="lint-details"][open] > summary::before {
-  content: "▾";
-}
-[data-part="ai-form"] label {
+:is([data-part="ai-form"], [data-part="ai-settings"]) label {
   font-size: var(--font-size-sm);
   font-weight: 600;
 }
@@ -1981,7 +1969,15 @@ footer {
   min-height: 60px;
 }
 .ai-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
   font-size: var(--font-size-sm);
+}
+.ai-settings-note {
+  margin: 0;
+  color: var(--muted);
 }
 .ai-query-history {
   display: flex;
@@ -1998,16 +1994,6 @@ footer {
 }
 .ai-query-history button {
   flex-shrink: 0;
-}
-.ai-settings summary {
-  width: max-content;
-  cursor: pointer;
-  color: var(--muted);
-}
-.ai-settings[open] {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
 }
 .ai-field {
   display: flex;
@@ -2027,15 +2013,15 @@ footer {
   align-items: center;
   gap: var(--space-2);
 }
-[data-part="ai-form"] .ai-full-access input {
+:is([data-part="ai-form"], [data-part="ai-settings"]) .ai-full-access input {
   width: auto;
 }
 .ai-full-access-note {
   margin: 0;
   color: var(--subtle);
 }
-[data-part="ai-form"] input,
-[data-part="ai-form"] textarea {
+:is([data-part="ai-form"], [data-part="ai-settings"]) input,
+:is([data-part="ai-form"], [data-part="ai-settings"]) textarea {
   width: 100%;
   min-width: 0;
   font: inherit;
@@ -2046,10 +2032,10 @@ footer {
   color: inherit;
   padding: 7px 10px;
 }
-[data-part="ai-form"] textarea {
+:is([data-part="ai-form"], [data-part="ai-settings"]) textarea {
   resize: vertical;
 }
-[data-part="ai-form"] [data-part="ai-environment"] {
+:is([data-part="ai-form"], [data-part="ai-settings"]) [data-part="ai-environment"] {
   font-family: "Geist Mono", monospace;
 }
 [data-part="ai-send"] {
@@ -2078,7 +2064,7 @@ footer {
   font-size: var(--font-size-sm);
 }
 .ai-feedback {
-  flex-basis: 100%;
+  flex: 0 0 auto;
   min-width: 0;
 }
 .ai-change-feedback {
@@ -2237,14 +2223,11 @@ footer {
 }
 .lint-controls {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-2);
-  padding: 0 var(--space-4) 10px;
+  padding: var(--space-3) var(--space-4);
   font-size: var(--font-size-sm);
-}
-[data-part="lint-details"] > summary::-webkit-details-marker {
-  display: none;
 }
 .lint-controls label {
   display: flex;
@@ -2605,9 +2588,6 @@ footer {
     flex: 1;
     min-height: min(160px, 30%);
   }
-  .source-tools {
-    max-height: min(55%, 256px);
-  }
   header {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
@@ -2640,22 +2620,11 @@ footer {
   #document-unsaved {
     margin-left: 0;
   }
-  [data-part="ai-assistant"] > summary,
-  [data-part="lint-details"] > summary {
+  .source-tab {
     font-size: var(--font-size-md);
-    padding-bottom: var(--space-1);
   }
-  .pane-title {
-    flex-wrap: nowrap;
+  .pane-actions {
     padding-block: var(--space-1);
-  }
-  /* A wrapped title row would push the editor below short phone screens; the title
-     yields to the actions, whose labels vary by browser (Save or Download). */
-  .pane-title > :first-child {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   [data-part="work-status"] {
     height: 36px;
@@ -2811,16 +2780,9 @@ footer {
     padding-block: var(--space-1);
     gap: var(--space-1);
   }
-  .pane-title {
-    padding-block: var(--space-1);
-  }
   [data-part="draft-status"] {
     height: 1.35em;
     white-space: nowrap;
-  }
-  .source-tools {
-    flex-shrink: 0;
-    max-height: max(88px, calc(100% - 164px));
   }
   [data-part="ai-form"] .ai-composer textarea {
     min-height: 48px;
@@ -2828,17 +2790,6 @@ footer {
   [data-part="editor"] {
     min-height: 80px;
   }
-}
-
-.source-tools:has(> details[open]) {
-  border-bottom: 1px solid var(--border);
-}
-.source-tools > details[open] > summary {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-raised);
-  background: var(--page);
-  border-bottom: 1px solid var(--border);
 }
 
 /* Successful background work stays quiet; failures keep their reserved space. */
@@ -3539,18 +3490,16 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
 }
 
 /* Quiz tab in the AI panel */
-/* The tabs sit on the panel's summary line, so they add no height to the source tools. */
-[data-part="ai-assistant"] {
-  position: relative;
-}
+/* Ask and Quiz stay in view while the panel below them scrolls. */
 .ai-tabs {
-  position: absolute;
+  position: sticky;
   top: 0;
-  right: var(--space-4);
-  /* Above the sticky summary line it shares. */
-  z-index: calc(var(--z-raised) + 1);
+  z-index: var(--z-raised);
   display: flex;
   gap: var(--space-1);
+  padding: var(--space-1) var(--space-4) 0;
+  background: var(--page);
+  border-bottom: 1px solid var(--border);
 }
 .ai-tab {
   min-height: 26px;
@@ -3562,17 +3511,16 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
   color: var(--muted);
   font-size: var(--font-size-sm);
 }
-.ai-tab:hover {
+.ai-tab:hover,
+.source-tab:hover {
   background: var(--hover-subtle);
   color: var(--text);
 }
-.ai-tab[aria-selected="true"] {
+.ai-tab[aria-selected="true"],
+.source-tab[aria-selected="true"] {
   border-bottom-color: var(--accent);
   color: var(--text);
   font-weight: 600;
-}
-.source-tools:has(.ai-quiz:not([hidden])) {
-  max-height: 60%;
 }
 .ai-quiz {
   display: flex;

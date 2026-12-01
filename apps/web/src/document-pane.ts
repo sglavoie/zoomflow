@@ -25,6 +25,7 @@ import { paneNotice } from './engine-notice';
 import { setupCompileError } from './compile-error';
 import { setupSaveFile } from './save-file';
 import { restoreField } from './field-preference';
+import { setupSourceTabs, showSourceTab } from './source-tabs';
 
 export type { PaneId } from './pane-scope';
 export type { DocumentExport, PaneContext } from './document-pane-shared';
@@ -191,8 +192,10 @@ export function createDocumentPane(id: PaneId, root: HTMLElement, shared: PaneCo
   let lintDocument: CompileResponse | undefined;
   /** Lint with default options, computed once per compile for the viewer and exports. */
   let defaultLint: LintResult | undefined;
+  setupSourceTabs(root);
   const editor = new SourceEditor(part('editor'), {
     panelId: scope.id('diagnostics-panel'),
+    show: () => showSourceTab(root, 'source'),
     changed: () => {
       invalidateSource();
       picker().updateCurrent(id, editor.source);
@@ -389,7 +392,7 @@ export function createDocumentPane(id: PaneId, root: HTMLElement, shared: PaneCo
     pin: (target, note) => boardTools.ai.pin(target, note),
     status: (message, kind) => setActivity(message, kind),
   });
-  const quiz = setupAiQuiz(scope, part<HTMLDetailsElement>('ai-assistant'), {
+  const quiz = setupAiQuiz(scope, part('ai-assistant'), {
     assistant: () => ai,
     boards: () => boardTools.ai.boards(),
     names: () => boardTools.ai.names(),

@@ -2,6 +2,7 @@ import type { PaneScope } from './pane-scope';
 import { AiError, aiFailure, readAiResponse } from './ai-errors';
 import { setupAiQueryHistory } from './ai-query-history';
 import { restoreField } from './field-preference';
+import { SOURCE_TAB_SHOWN, showSourceTab } from './source-tabs';
 import type { SourceDiagnostic } from './diagnostics';
 export type Snapshot = { source: string; name: string; board: string; revision: number };
 export type AiProposal = { reply: string; source: string | null; snapshot: Snapshot };
@@ -73,7 +74,7 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
   const history = setupAiQueryHistory({ part }, prompt);
   const button = part<HTMLButtonElement>('ai-send');
   const status = part<HTMLElement>('ai-status');
-  const panel = part<HTMLDetailsElement>('ai-assistant');
+  const panel = part('ai-assistant');
   const availability = part<HTMLElement>('ai-availability');
   const retry = part<HTMLButtonElement>('ai-retry');
   const cancel = part<HTMLButtonElement>('ai-cancel');
@@ -89,12 +90,6 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
     dismiss.hidden = true;
     undoButton.focus();
   });
-  const tools = root.querySelector<HTMLElement>('.source-tools')!;
-  const updateOverflow = () => { tools.dataset.overflow = String(tools.scrollHeight > tools.clientHeight + 1 && tools.scrollTop + tools.clientHeight < tools.scrollHeight - 1); };
-  const resize = new ResizeObserver(updateOverflow);
-  resize.observe(tools);
-  for (const child of tools.children) resize.observe(child);
-  tools.addEventListener('scroll', updateOverflow);
   function detailPanel(after: HTMLElement) {
     const panel = document.createElement('details');
     panel.className = 'ai-error-details';
@@ -166,15 +161,10 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
     // Undo hides itself, so keep keyboard focus in the assistant.
     prompt.focus();
   });
-  const panelToggled = () => {
-    // WebKit can keep the native select hidden to visibility checks after a
-    // details panel opens. A post-toggle style update refreshes its layout.
-    provider.style.display = panel.open ? 'inline-block' : '';
-    if (panel.open && !checked) { checked = true; void checkAvailability(); }
-  };
-  panel.addEventListener('toggle', panelToggled);
-  // The panel may have been opened before this script ran, without a toggle to observe.
-  if (panel.open) panelToggled();
+  const panelShown = () => { if (!checked) { checked = true; void checkAvailability(); } };
+  panel.addEventListener(SOURCE_TAB_SHOWN, panelShown);
+  // The tab may have been selected before this script ran, without an event to observe.
+  if (!panel.hidden) panelShown();
   function showProviderSettings() {
     const isClaude = provider.value === 'claude';
     claudeConfig.hidden = !isClaude;
@@ -262,14 +252,6 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
       }
       status.dataset.kind = 'success';
       status.textContent = `${source !== null && source !== snapshot.source ? 'Diagram updated. ' : ''}${data.reply || 'Done.'}`;
-      if (!changeFeedback.hidden) requestAnimationFrame(() => {
-        if (changeFeedback.hidden || undoRevision !== read().revision) return;
-        // Reveal the change summary and Undo within the tools, leaving editor
-        // scroll and keyboard focus alone even on a short phone viewport.
-        const bottom = changeFeedback.getBoundingClientRect().bottom;
-        const visibleBottom = tools.getBoundingClientRect().bottom;
-        if (bottom > visibleBottom) tools.scrollTop += bottom - visibleBottom;
-      });
       onStatus(source !== null && source !== snapshot.source ? 'AI updated the source.' : 'AI response ready.', 'info');
       prompt.value = '';
       savePrompt();
@@ -373,10 +355,10 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
     },
     /** Open the panel with a prompt ready to send. */
     handOff(text: string) {
-      panel.open = true;
+      showSourceTab(root, 'ai');
+      root.querySelector<HTMLButtonElement>(`.ai-tabs [aria-controls="${form.id}"]`)?.click();
       prompt.value = text;
       savePrompt();
-      panel.scrollIntoView({ block: 'nearest' });
       prompt.focus();
     },
     /** The pane shows another document: a running request must not apply to it. */
@@ -384,6 +366,6 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
     sourceChanged() { undoRevision = undefined; undoButton.hidden = true; changeFeedback.hidden = true; },
     /** Abandon a running request, for example when its document closes. */
     cancel() { active?.abort(); },
-    dispose() { active?.abort(); health?.abort(); history.dispose(); resize.disconnect(); tools.removeEventListener('scroll', updateOverflow); },
+    dispose() { active?.abort(); health?.abort(); history.dispose(); },
   };
 }

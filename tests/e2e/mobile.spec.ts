@@ -16,10 +16,13 @@ test('mobile source view gives the editor room with secondary controls collapsed
   expect((await editor.boundingBox())!.height).toBeGreaterThanOrEqual(320);
   expect((await editor.boundingBox())!.y).toBeLessThan(700);
   await expect(page.locator('#header-more-toggle')).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('#ai-assistant')).not.toHaveAttribute('open');
-  await expect(page.locator('#lint-details')).not.toHaveAttribute('open');
-  await page.locator('#ai-assistant > summary').click();
-  await page.locator('.ai-settings summary').click();
+  await expect(page.locator('#source-tab-source')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#ai-assistant')).toBeHidden();
+  await expect(page.locator('#lint-details')).toBeHidden();
+  await page.locator('#source-tab-ai').click();
+  await page.locator('#ai-tab-settings').click();
+  await expect(editor).toBeHidden();
+  await page.locator('#source-tab-source').click();
   expect((await editor.boundingBox())!.height).toBeGreaterThanOrEqual(320);
   await source(page).fill('mobile: Editable');
   await expect(page.locator('.zf-stage')).toContainText('Editable');
@@ -88,17 +91,20 @@ test('expanded tools remain scrollable with a short viewport and larger text', a
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/'); await previewReady(page);
   await page.locator('#mobile-source').click();
-  await page.locator('#ai-assistant > summary').click();
-  await page.locator('.ai-settings > summary').click();
-  await page.locator('#lint-details > summary').click();
+  await page.locator('#source-tab-ai').click();
+  await page.locator('#ai-tab-settings').click();
   for (const size of [{ width: 390, height: 844 }, { width: 390, height: 450 }, { width: 844, height: 390 }]) {
     await page.setViewportSize(size);
     await expect.poll(() => page.evaluate(() => document.body.clientHeight)).toBe(size.height);
+    await page.locator('#source-tab-ai').click();
+    const panel = (await page.locator('#ai-assistant').boundingBox())!;
+    expect(panel.y + panel.height).toBeLessThanOrEqual(size.height + 1);
+    await page.locator('#ai-tab-ask').click();
+    await page.locator('#ai-prompt').fill('Keep this prompt');
+    await page.locator('#source-tab-source').click();
     const editor = (await page.locator('#editor').boundingBox())!;
     expect(editor.height).toBeGreaterThan(70);
     expect(editor.y + editor.height).toBeLessThanOrEqual(size.height + 1);
-    expect(await page.locator('.source-tools').evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-    await page.locator('#ai-prompt').fill('Keep this prompt');
     await source(page).fill('a: Still editable'); await previewReady(page);
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -172,7 +178,7 @@ test.describe('phone workspace', () => {
     await page.goto('/'); await previewReady(page);
     await page.locator('#mobile-source').click();
     await source(page).fill(original); await previewReady(page);
-    await page.locator('#ai-assistant > summary').click();
+    await page.locator('#source-tab-ai').click();
     await page.locator('#ai-prompt').fill('Update node 60');
     await page.locator('#ai-send').click();
     await expect(page.locator('#ai-change-summary')).toContainText('1 source line');

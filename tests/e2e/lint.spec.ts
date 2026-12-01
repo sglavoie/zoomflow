@@ -6,13 +6,17 @@ const fixture = (name: string) => readFileSync(`fixtures/lint/${name}.d2`, 'utf8
 
 test('bundled stdlib and live lint diagnostics recover, with optional backlink warnings', async ({ page }) => {
   await page.goto('/'); await previewReady(page);
-  await page.locator('#lint-details > summary').click();
+  const option = async (label: string, checked: boolean) => {
+    await page.locator('#source-tab-lint').click();
+    await page.getByLabel(label).setChecked(checked);
+    await page.locator('#source-tab-source').click();
+  };
   const open = async (source: string) => {
     await page.locator('#file').setInputFiles({ name: 'lint.d2', mimeType: 'text/plain', buffer: Buffer.from(source) });
   };
   await open(fixture('mismatched'));
   await expect(page.locator('#lint-summary')).toHaveText('No lint issues');
-  await page.getByLabel('Check boundary ports').check();
+  await option('Check boundary ports', true);
   await expect(page.locator('#lint-summary')).toContainText('5 lint errors');
   await expect(page.locator('#compile-error')).toBeHidden();
   await expect(page.locator('.zf-stage [data-shape-id="checkout"]')).toBeVisible();
@@ -20,9 +24,9 @@ test('bundled stdlib and live lint diagnostics recover, with optional backlink w
   await page.locator('#show-diagnostics').click();
   await expect(page.locator('.cm-panel-lint')).toContainText('Zero boundary pairs evaluated');
   await expect(page.locator('.cm-panel-lint')).toContainText('boundary-out');
-  await page.getByLabel('Check boundary ports').uncheck();
+  await option('Check boundary ports', false);
   await expect(page.locator('#lint-summary')).toHaveText('No lint issues');
-  await page.getByLabel('Check boundary ports').check();
+  await option('Check boundary ports', true);
   await open(readFileSync('fixtures/order.d2', 'utf8'));
   await expect(page.locator('#lint-summary')).toHaveText('No lint issues');
 
@@ -37,10 +41,10 @@ test('bundled stdlib and live lint diagnostics recover, with optional backlink w
   await open(fixture('labelled').replace('    back.link: _\n', ''));
   await expect(page.locator('#viewer')).toHaveAttribute('aria-busy', 'false');
   await expect(page.locator('#lint-summary')).toHaveText('No lint issues');
-  await page.getByLabel('Check parent backlinks').check();
+  await option('Check parent backlinks', true);
   await expect(page.locator('#lint-summary')).toHaveText('0 lint errors, 1 warning');
   await expect(page.locator('.cm-panel-lint')).toContainText('missing-backlink');
-  await page.getByLabel('Check parent backlinks').uncheck();
+  await option('Check parent backlinks', false);
   await expect(page.locator('#lint-summary')).toHaveText('No lint issues');
 
   await open(fixture('navigation'));

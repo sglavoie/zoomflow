@@ -236,7 +236,7 @@ test('header stays stable while saving and preferences survive reload', async ({
   await selectMenuOption(page, '#theme', 'dark');
   await selectMenuOption(page, '#export-format', 'html');
   await page.keyboard.press('Escape');
-  await page.locator('#lint-details > summary').click();
+  await page.locator('#source-tab-lint').click();
   await page.locator('#missing-backlink').check();
   await page.locator('#boundary-ports').check();
   await page.reload();

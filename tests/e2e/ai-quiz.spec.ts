@@ -41,7 +41,7 @@ test('Quiz walks the boards, blanks labels, grades from the diagram, and remembe
   await page.goto('/'); await previewReady(page);
   await source(page).fill(diagram); await previewReady(page);
 
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.getByRole('tab', { name: 'Quiz' }).click();
   const quiz = page.getByRole('tabpanel', { name: 'Quiz' });
   await expect(quiz.getByRole('list', { name: 'Progress by board' }).getByRole('listitem')).toHaveCount(2);
@@ -121,7 +121,7 @@ test('Quiz pauses on a board and resumes there after a reload', async ({ page })
   ] } }));
   await page.goto('/'); await previewReady(page);
   await source(page).fill('a: Alpha\nb: Beta\na -> b'); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.getByRole('tab', { name: 'Quiz' }).click();
   const quiz = page.getByRole('tabpanel', { name: 'Quiz' });
   await quiz.getByRole('button', { name: 'Start quiz' }).click();
@@ -131,7 +131,7 @@ test('Quiz pauses on a board and resumes there after a reload', async ({ page })
   await quiz.getByRole('button', { name: 'End quiz' }).click();
 
   await page.reload(); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.getByRole('tab', { name: 'Quiz' }).click();
   await quiz.getByRole('button', { name: /^Resume on / }).click();
   await expect(quiz.locator('.ai-quiz-question')).toHaveText('Which comes first?');
@@ -149,7 +149,7 @@ test('Skipping a board while its questions load moves straight on to the next bo
   });
   await page.goto('/'); await previewReady(page);
   await source(page).fill(diagram); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.getByRole('tab', { name: 'Quiz' }).click();
   const quiz = page.getByRole('tabpanel', { name: 'Quiz' });
   await quiz.getByRole('button', { name: 'Start quiz' }).click();
@@ -176,7 +176,7 @@ test('Tailor a quiz: start from a board, practise a focus, and choose the format
   });
   await page.goto('/'); await previewReady(page);
   await source(page).fill(diagram); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.getByRole('tab', { name: 'Quiz' }).click();
   const quiz = page.getByRole('tabpanel', { name: 'Quiz' });
   const setup = quiz.getByRole('group', { name: 'Tailor this quiz' });
@@ -216,7 +216,7 @@ test('Quiz starts from the board on view until another starting point is chosen'
   await source(page).fill(diagram); await previewReady(page);
   await page.locator('#viewer [data-shape-id="pay"]').locator('xpath=ancestor::*[local-name()="a"][1]').click();
   await expect(page.locator('#viewer .zf-stage')).toHaveAttribute('data-board', 'root.layers.pay');
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await page.getByRole('tab', { name: 'Quiz' }).click();
   await expect(page.getByRole('tabpanel', { name: 'Quiz' }).getByLabel('Start from')).toHaveValue('root.layers.pay');
 });

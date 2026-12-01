@@ -7,17 +7,6 @@ test.beforeEach(async ({ page }) => {
     contentType: 'application/json', body: JSON.stringify({ available: true }) }));
 });
 
-test('opening Ask AI before the app starts still checks availability', async ({ page }) => {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  await page.route(/\/src\/index\.ts/, async (route) => { await gate; await route.continue(); });
-  await page.goto('/', { waitUntil: 'commit' });
-  await page.locator('#ai-assistant > summary').click();
-  release();
-  await expect(page.locator('#ai-availability')).toHaveText('Claude Code is ready on this computer.');
-  await expect(page.locator('#ai-prompt')).toBeEnabled();
-});
-
 test('Claude config directory is visible and sent with shared environment', async ({ page }) => {
   await page.route('**/api/ai', async (route) => {
     const request = route.request().postDataJSON();
@@ -28,13 +17,14 @@ test('Claude config directory is visible and sent with shared environment', asyn
       body: JSON.stringify({ reply: 'No change needed.', source: null }) });
   });
   await page.goto('/'); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
-  await page.locator('.ai-settings summary').click();
+  await page.locator('#source-tab-ai').click();
+  await page.locator('#ai-tab-settings').click();
   // Blank keeps the server's own CLAUDE_CONFIG_DIR, or ~/.claude.
   await expect(page.locator('#ai-claude-config-dir')).toHaveValue('');
   await expect(page.locator('#ai-claude-config-dir')).toHaveAttribute('placeholder', /~\/\.claude/);
   await page.locator('#ai-claude-config-dir').fill('~/work-claude');
   await page.locator('#ai-environment').fill('TEST_VALUE=claude');
+  await page.locator('#ai-tab-ask').click();
   await page.getByRole('textbox', { name: 'Ask AI about this diagram' }).fill('Explain this board');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.locator('#ai-status')).toHaveText('No change needed.');
@@ -47,18 +37,17 @@ test('AI settings and unfinished prompts survive reload, including edits before 
     return route.fulfill({ json: { available: true } });
   });
   const openSettings = async () => {
-    for (const selector of ['#ai-assistant', '#ai-form .ai-settings']) {
-      if (!await page.locator(selector).evaluate((node: HTMLDetailsElement) => node.open)) {
-        await page.locator(`${selector} > summary`).click();
-      }
-    }
+    await page.locator('#source-tab-ai').click();
+    await page.locator('#ai-tab-settings').click();
   };
   await page.goto('/'); await previewReady(page);
   await openSettings();
   await page.locator('#ai-environment').fill('TEST_VALUE=one=two\nEMPTY=\n');
   await page.locator('#ai-full-access').check();
   await page.locator('#ai-working-directory').fill('~/projects/my project');
+  await page.locator('#ai-tab-ask').click();
   await page.locator('#ai-prompt').fill('An unfinished\nquestion');
+  await page.locator('#ai-tab-settings').click();
   await page.locator('#ai-claude-config-dir').fill('~/.claude-personal');
   // Reload while the config field still has focus: change/blur has not fired.
   await page.reload(); await previewReady(page);
@@ -72,7 +61,9 @@ test('AI settings and unfinished prompts survive reload, including edits before 
   await expect.poll(() => checks.at(-1)).toMatchObject({ provider: 'claude', claudeConfigDir: '~/.claude-personal',
     environment: 'TEST_VALUE=one=two\nEMPTY=\n' });
   await page.locator('#ai-provider').selectOption('codex');
+  await page.locator('#ai-tab-ask').click();
   await page.locator('#ai-prompt').fill('');
+  await page.locator('#ai-tab-settings').click();
   await page.locator('#ai-environment').fill('');
   await page.reload(); await previewReady(page);
   await openSettings();
@@ -89,11 +80,11 @@ test('reload restores shared AI settings from the second pane and keeps each unf
   await page.goto('/'); await previewReady(page);
   await selectMenuOption(page, '#layout', 'quad');
   await page.locator('#pane-start-empty-b').click(); await previewReady(page, 'b');
-  await page.locator('#ai-assistant > summary').click();
-  await page.locator('#ai-assistant-b > summary').click();
+  await page.locator('#source-tab-ai').click();
+  await page.locator('#source-tab-ai-b').click();
   await page.locator('#ai-prompt').fill('First pane question');
   await page.locator('#ai-prompt-b').fill('Second pane question');
-  await page.locator('#ai-form-b .ai-settings summary').click();
+  await page.locator('#ai-tab-settings-b').click();
   await page.locator('#ai-environment-b').fill('FROM_SECOND=yes');
   await page.locator('#ai-claude-config-dir-b').fill('~/.claude-second');
   await page.reload(); await previewReady(page); await previewReady(page, 'b');
@@ -113,15 +104,18 @@ test('Full access sends its working directory only once switched on', async ({ p
       body: JSON.stringify({ reply: 'No change needed.', source: null }) });
   });
   await page.goto('/'); await previewReady(page);
-  await page.locator('#ai-assistant > summary').click();
-  await page.locator('.ai-settings summary').click();
+  await page.locator('#source-tab-ai').click();
+  await page.locator('#ai-tab-settings').click();
   await expect(page.locator('#ai-working-directory')).toBeHidden();
+  await page.locator('#ai-tab-ask').click();
   const prompt = page.getByRole('textbox', { name: 'Ask AI about this diagram' });
   await prompt.fill('Explain this board');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.locator('#ai-status')).toHaveText('No change needed.');
+  await page.locator('#ai-tab-settings').click();
   await page.getByLabel('Full access (bypass permissions)').check();
   await page.locator('#ai-working-directory').fill('~/projects/example');
+  await page.locator('#ai-tab-ask').click();
   await prompt.fill('Summarize the latest features');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect.poll(() => requests.length).toBe(2);
@@ -140,12 +134,12 @@ test('mirrored AI settings check availability once per change', async ({ page })
   await page.goto('/'); await previewReady(page);
   await selectMenuOption(page, '#layout', 'quad');
   await page.locator('#pane-start-empty-b').click(); await previewReady(page, 'b');
-  await page.locator('#ai-assistant > summary').click();
-  await page.locator('#ai-assistant-b > summary').click();
+  await page.locator('#source-tab-ai').click();
+  await page.locator('#source-tab-ai-b').click();
   await expect(page.locator('#ai-availability-b')).toContainText('ready');
   await expect(page.locator('#ai-availability')).toContainText('ready');
   checks.length = 0;
-  await page.locator('#ai-form .ai-settings summary').click();
+  await page.locator('#ai-tab-settings').click();
   await page.locator('#ai-provider').selectOption('codex');
   await expect(page.locator('#ai-availability')).toContainText('Codex is ready');
   await expect(page.locator('#ai-availability-b')).toContainText('Codex is ready');
@@ -166,7 +160,7 @@ test('AI availability is checked only once the panel first opens', async ({ page
   });
   await page.waitForTimeout(300);
   expect(methods).toEqual([]);
-  await page.locator('#ai-assistant > summary').click();
+  await page.locator('#source-tab-ai').click();
   await expect(page.locator('#ai-availability')).toContainText('Codex is ready');
   // The endpoint probe runs once per page; the provider check follows it.
   expect(methods).toEqual(['GET', 'POST']);

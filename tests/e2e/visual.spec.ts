@@ -32,12 +32,11 @@ for (const mobile of [false, true]) for (const theme of ['light', 'dark'] as con
     await source(page).fill('a: Good');
     await expect(page.locator('#preview-status')).toHaveText('Preview ready');
     await expect(page.locator('#draft-status')).toHaveAttribute('data-recovery', 'saved');
-    await page.locator('#ai-assistant summary').first().click();
-    await page.locator('#lint-details summary').click();
+    await page.locator('#source-tab-ai').click();
     await expect(page.locator('#ai-availability')).toContainText('ready on this computer');
     await screenshot('expanded-tools');
     if (mobile) {
-      await page.locator('.ai-settings > summary').click();
+      await page.locator('#ai-tab-settings').click();
       await page.setViewportSize({ width: 390, height: 450 });
       await expect.poll(() => page.evaluate(() => document.body.clientHeight)).toBe(450);
       await screenshot('short-tools');
@@ -49,10 +48,9 @@ for (const mobile of [false, true]) for (const theme of ['light', 'dark'] as con
       const enlarged = await page.addStyleTag({ content: 'button, summary, select, .pane-title, .status-copy, #draft-status, #ai-form input, #ai-form textarea { font-size: 18px !important; }' });
       await screenshot('large-text-tools');
       await enlarged.evaluate((element) => element.parentNode?.removeChild(element));
-      await page.locator('.ai-settings > summary').click();
+      await page.locator('#ai-tab-ask').click();
     }
-    await page.locator('#ai-assistant summary').first().click();
-    await page.locator('#lint-details summary').click();
+    await page.locator('#source-tab-source').click();
     await openView(page);
     await page.locator('#toggle-reference').click();
     await expect(page.locator('#d2-reference')).toBeVisible();
@@ -60,7 +58,7 @@ for (const mobile of [false, true]) for (const theme of ['light', 'dark'] as con
     await page.locator('#close-reference').click();
     if (mobile) await page.locator('#mobile-source').click();
     await page.route('**/api/ai', route => route.fulfill({ json: { source: 'a: Updated\nb: Added', reply: 'Updated the diagram.' } }));
-    await page.locator('#ai-assistant > summary').click();
+    await page.locator('#source-tab-ai').click();
     await page.locator('#ai-prompt').fill('Add another step');
     await page.locator('#ai-send').click();
     await expect(page.locator('.zf-ai-changed')).toHaveCount(2);

@@ -222,7 +222,11 @@
       <div id="source-divider" data-part="source-divider" role="separator" aria-label="Resize diagram and D2 source" aria-orientation="vertical" aria-controls="preview-pane source-pane" title="Drag to resize, double-click to reset, or use Left/Right and Home/End when focused" tabindex="0"></div>
       <section id="source-pane" data-part="source-pane" aria-label="Source editor">
         <div class="pane-title">
-          <div>D2 source</div>
+          <div class="source-tabs" data-part="source-tabs" role="tablist" aria-label="Source tools">
+            <button id="source-tab-source" class="source-tab" type="button" role="tab" data-tab="source" aria-controls="editor" aria-selected="true">Source</button>
+            <button id="source-tab-ai" class="source-tab" type="button" role="tab" data-tab="ai" aria-controls="ai-assistant" aria-selected="false" tabindex="-1">Ask AI</button>
+            <button id="source-tab-lint" class="source-tab" type="button" role="tab" data-tab="lint" aria-controls="lint-details" aria-selected="false" tabindex="-1">Lint options</button>
+          </div>
           <div class="pane-actions"><button id="clear-source" class="button-quiet" type="button" title="Clear D2 source (can be undone)">Clear</button><button id="format-source" class="button-quiet" title="Format D2 source (Shift+Alt+F)">Format</button><button id="save-file" class="button-primary" type="button" aria-describedby="draft-status recovery-info" aria-keyshortcuts="Meta+s Control+s">Save .d2</button></div>
           <span id="recovery-info" class="zf-visually-hidden"></span>
         </div>
@@ -240,9 +244,12 @@
             <button id="show-diagnostics" data-part="show-diagnostics" class="button-quiet" type="button" aria-label="Review 0 diagnostics" title="Show diagnostics (⌘⇧M or Ctrl+Shift+M)" aria-keyshortcuts="Meta+Shift+M Control+Shift+M" disabled>Diagnostics</button>
           </div>
         </div>
-        <div class="source-tools">
-        <details id="ai-assistant" data-part="ai-assistant">
-          <summary>Ask AI about this diagram</summary>
+        <div class="ai-feedback">
+          <div id="ai-status" data-part="ai-status" role="status"></div>
+          <div class="ai-change-feedback" hidden><button id="ai-change-summary" data-part="ai-change-summary" class="button-quiet" type="button" title="Go to the first changed line"></button><button id="ai-dismiss-highlights" class="button-quiet" type="button">Dismiss highlights</button><button id="ai-undo" data-part="ai-undo" type="button" aria-describedby="ai-change-summary" hidden>Undo AI change</button></div>
+        </div>
+        <div id="editor" data-part="editor" class="source-panel" role="tabpanel" aria-labelledby="source-tab-source"></div>
+        <section id="ai-assistant" data-part="ai-assistant" class="source-panel" role="tabpanel" aria-labelledby="source-tab-ai" hidden>
           <form id="ai-form" data-part="ai-form" aria-label="AI diagram assistant" autocomplete="off">
             <div class="ai-composer">
               <textarea id="ai-prompt" aria-label="Ask AI about this diagram" placeholder="Describe a change or ask about this diagram…" rows="2" maxlength="8000" required disabled></textarea>
@@ -254,38 +261,32 @@
             </div>
             <p id="ai-availability" data-part="ai-availability" role="status">Checking local AI availability…</p>
             <button id="ai-retry" data-part="ai-retry" type="button" hidden>Check again</button>
-            <details class="ai-settings"><summary>AI settings</summary>
-              <div class="ai-provider-row">
-                <label for="ai-provider">AI</label>
-                <select id="ai-provider"><option value="claude">Claude Code</option><option value="codex">Codex</option></select>
-              </div>
-              <label id="ai-claude-config" data-part="ai-claude-config" class="ai-field" for="ai-claude-config-dir">CLAUDE_CONFIG_DIR <span>Overrides the same name below; blank keeps the server's value</span>
-                <input id="ai-claude-config-dir" type="text" spellcheck="false" autocomplete="off" maxlength="4000" placeholder="Server default ($CLAUDE_CONFIG_DIR or ~/.claude)" />
-              </label>
-              <label class="ai-field" for="ai-environment">Environment <span>One NAME=value per line; values are literal</span>
-                <textarea id="ai-environment" data-part="ai-environment" rows="2" maxlength="8000" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="EXAMPLE_KEY=value"></textarea>
-              </label>
-              <label class="ai-full-access" for="ai-full-access"><input id="ai-full-access" type="checkbox" aria-describedby="ai-full-access-note" /> Full access (bypass permissions)</label>
-              <p id="ai-full-access-note" class="ai-full-access-note">Lets the AI read and change files and run commands without asking. A diagram you didn't write could steer it.</p>
-              <label id="ai-working-config" data-part="ai-working-config" class="ai-field" for="ai-working-directory" hidden>Working directory <span>Blank uses the folder where the local server started</span>
-                <input id="ai-working-directory" type="text" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="~/projects/example" disabled />
-              </label>
-            </details>
           </form>
-        </details>
-        <details id="lint-details" data-part="lint-details">
-          <summary>Lint options</summary>
+          <section id="ai-settings" data-part="ai-settings" class="ai-settings" hidden>
+            <p class="ai-settings-note">These settings apply to Ask and Quiz, in both panes.</p>
+            <div class="ai-provider-row">
+              <label for="ai-provider">AI</label>
+              <select id="ai-provider"><option value="claude">Claude Code</option><option value="codex">Codex</option></select>
+            </div>
+            <label id="ai-claude-config" data-part="ai-claude-config" class="ai-field" for="ai-claude-config-dir">CLAUDE_CONFIG_DIR <span>Overrides the same name below; blank keeps the server's value</span>
+              <input id="ai-claude-config-dir" type="text" spellcheck="false" autocomplete="off" maxlength="4000" placeholder="Server default ($CLAUDE_CONFIG_DIR or ~/.claude)" />
+            </label>
+            <label class="ai-field" for="ai-environment">Environment <span>One NAME=value per line; values are literal</span>
+              <textarea id="ai-environment" data-part="ai-environment" rows="2" maxlength="8000" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="EXAMPLE_KEY=value"></textarea>
+            </label>
+            <label class="ai-full-access" for="ai-full-access"><input id="ai-full-access" type="checkbox" aria-describedby="ai-full-access-note" /> Full access (bypass permissions)</label>
+            <p id="ai-full-access-note" class="ai-full-access-note">Lets the AI read and change files and run commands without asking. A diagram you didn't write could steer it.</p>
+            <label id="ai-working-config" data-part="ai-working-config" class="ai-field" for="ai-working-directory" hidden>Working directory <span>Blank uses the folder where the local server started</span>
+              <input id="ai-working-directory" type="text" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="~/projects/example" disabled />
+            </label>
+          </section>
+        </section>
+        <section id="lint-details" data-part="lint-details" class="source-panel" role="tabpanel" aria-labelledby="source-tab-lint" hidden>
           <div class="lint-controls">
             <label><input id="boundary-ports" type="checkbox" /> Check boundary ports</label>
             <label><input id="missing-backlink" type="checkbox" /> Check parent backlinks</label>
           </div>
-        </details>
-        <div class="ai-feedback">
-          <div id="ai-status" data-part="ai-status" role="status"></div>
-          <div class="ai-change-feedback" hidden><button id="ai-change-summary" data-part="ai-change-summary" class="button-quiet" type="button" title="Go to the first changed line"></button><button id="ai-dismiss-highlights" class="button-quiet" type="button">Dismiss highlights</button><button id="ai-undo" data-part="ai-undo" type="button" aria-describedby="ai-change-summary" hidden>Undo AI change</button></div>
-        </div>
-        </div>
-        <div id="editor" data-part="editor"></div>
+        </section>
       </section>
       </div>
       <div id="pane-divider" role="separator" aria-label="Resize the two documents" aria-orientation="vertical" aria-controls="pane-a pane-b" title="Drag to resize, double-click to reset, or use Left/Right and Home/End when focused" tabindex="0" hidden></div>
