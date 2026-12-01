@@ -8,7 +8,8 @@ works offline. Link a folder of diagrams into one atlas, from a home board down 
 Diagrams compile locally in your browser.
 
 **[Try it in your browser](https://sglavoie.github.io/zoomflow/)**: no install needed.
-Ask AI, including **Ask AI…** on any shape or connection to learn about it in context, needs a local
+Ask AI, including **Ask AI…** on any shape or connection to learn about it in context and the
+**Quiz** tab that tests you board by board ([AI guide](docs/ai.md#quiz-yourself)), needs a local
 server, so it is available only when you [run locally](#run-locally).
 
 **Status:** early development; expect breaking changes. Download builds from

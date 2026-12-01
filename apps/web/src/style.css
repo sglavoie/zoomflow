@@ -44,6 +44,9 @@
   --focus: #477de5;
   --danger: #a73539;
   --danger-surface: #fff4ef;
+  --quiz-correct: #1d7a46;
+  --quiz-correct-surface: #eaf7ef;
+  --quiz-partly: #8a5a00;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -123,6 +126,9 @@
   --accent: #92bcff;
   --danger: #ffb4ae;
   --danger-surface: #342528;
+  --quiz-correct: #7fd6a2;
+  --quiz-correct-surface: #1d2f27;
+  --quiz-partly: #f2c46b;
   --zf-badge-surface: #1a202c;
   --zf-badge-ink: #adbbcd;
   --detail-accent: #ad9ad9;
@@ -1194,6 +1200,10 @@ body.file-drop-active::after {
 }
 .header-more-content[hidden],
 [data-part="ai-assistant"]:not([open]) [data-part="ai-form"],
+[data-part="ai-assistant"]:not([open]) .ai-tabs,
+[data-part="ai-assistant"]:not([open]) .ai-quiz,
+[data-part="ai-form"][hidden],
+.ai-quiz[hidden],
 [data-part="lint-details"]:not([open]) .lint-controls {
   display: none;
 }
@@ -3526,4 +3536,206 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
     border-radius: 14px 14px 0 0;
     padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
   }
+}
+
+/* Quiz tab in the AI panel */
+/* The tabs sit on the panel's summary line, so they add no height to the source tools. */
+[data-part="ai-assistant"] {
+  position: relative;
+}
+.ai-tabs {
+  position: absolute;
+  top: 0;
+  right: var(--space-4);
+  /* Above the sticky summary line it shares. */
+  z-index: calc(var(--z-raised) + 1);
+  display: flex;
+  gap: var(--space-1);
+}
+.ai-tab {
+  min-height: 26px;
+  padding: 2px var(--space-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+}
+.ai-tab:hover {
+  background: var(--hover-subtle);
+  color: var(--text);
+}
+.ai-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.source-tools:has(.ai-quiz:not([hidden])) {
+  max-height: 60%;
+}
+.ai-quiz {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--font-size-sm);
+}
+.ai-quiz p,
+.ai-quiz h4 {
+  margin: 0;
+}
+.ai-quiz-intro,
+.ai-quiz-where,
+.ai-quiz-progress,
+.ai-quiz-kind,
+.ai-quiz-hint,
+.ai-quiz-board-count {
+  color: var(--muted);
+}
+.ai-quiz-status:empty {
+  display: none;
+}
+.ai-quiz-status[data-kind="error"] {
+  color: var(--danger-text);
+}
+.ai-quiz-actions,
+.ai-quiz-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.ai-quiz-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-2);
+  align-items: center;
+}
+.ai-quiz-where {
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-quiz-progress {
+  grid-column: 1;
+}
+.ai-quiz-controls {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.ai-quiz-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.ai-quiz-kind {
+  font-size: var(--font-size-xs, 12px);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ai-quiz-question {
+  font-size: var(--font-size-base);
+  font-weight: 600;
+}
+.ai-quiz-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--space-2);
+}
+.ai-quiz-option {
+  min-height: 36px;
+  text-align: left;
+}
+.ai-quiz-answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: end;
+}
+.ai-quiz-input {
+  width: 100%;
+  min-width: 0;
+}
+.ai-quiz-verdict {
+  font-weight: 700;
+}
+.ai-quiz-feedback[data-result="correct"] {
+  border-color: var(--quiz-correct);
+  background: var(--quiz-correct-surface);
+}
+.ai-quiz-feedback[data-result="correct"] .ai-quiz-verdict {
+  color: var(--quiz-correct);
+}
+.ai-quiz-feedback[data-result="partly"] .ai-quiz-verdict {
+  color: var(--quiz-partly);
+}
+.ai-quiz-feedback[data-result="incorrect"] {
+  border-color: var(--danger-border);
+  background: var(--danger-surface);
+}
+.ai-quiz-feedback[data-result="incorrect"] .ai-quiz-verdict {
+  color: var(--danger-text);
+}
+.ai-quiz-explanation > :first-child {
+  margin-top: 0;
+}
+.ai-quiz-explanation > :last-child {
+  margin-bottom: 0;
+}
+.ai-quiz-boards {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-quiz-boards li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+.ai-quiz-board-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-quiz-meter {
+  display: flex;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--divider);
+}
+.ai-quiz-meter-known {
+  background: var(--quiz-correct);
+}
+.ai-quiz-meter-shaky {
+  background: var(--quiz-partly);
+}
+.ai-quiz-weak h4 {
+  font-size: var(--font-size-sm);
+}
+.ai-quiz-reset {
+  align-self: flex-start;
+}
+/* On the canvas: hidden labels and the element being asked about. */
+.zf-stage [data-quiz-blank] > text,
+.zf-stage [data-quiz-blank] > a > text {
+  visibility: hidden;
+}
+.zf-stage .zf-quiz-target {
+  outline: 3px dashed var(--accent);
+  outline-offset: 6px;
+}
+[data-quiz-hiding] [data-part="editor"] {
+  filter: blur(6px);
+  user-select: none;
 }

@@ -341,6 +341,16 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
       const source = data.source === null ? null : (data.source as string).replace(/\r\n?/g, '\n');
       return { reply: data.reply, source: source === snapshot.source ? null : source, snapshot };
     },
+    /** Ask for quiz questions about a board, or a grade for a free-text answer; returns the server's JSON. Quizzes never
+     * change the diagram, so nothing is applied here. */
+    async quiz(task: 'quiz' | 'grade', prompt: string, focus: string, board: string, signal: AbortSignal): Promise<Record<string, unknown>> {
+      const snapshot = read();
+      const body = { ...await requestBody({ ...snapshot, board }, signal), prompt, focus, task };
+      const response = await fetch('/api/ai', { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await readAiResponse(response);
+      signal.throwIfAborted();
+      return data;
+    },
     /** Why a proposed change cannot apply now, if it cannot. */
     blocked(proposal: AiProposal): string | undefined {
       return readOnly() ?? (read().revision !== proposal.snapshot.revision ? 'The diagram changed since this answer, so its change no longer fits. Ask again to get a fresh one.' : undefined);

@@ -114,6 +114,55 @@ note would turn it into custom D2, and the button explains this instead.
 Without the local server, **Ask AI…** still opens the card, which explains that AI
 needs `pnpm dev`.
 
+## Quiz yourself
+
+Open **Ask AI about this diagram** and choose the **Quiz** tab to test yourself on
+the whole document. A session visits each board in turn, from the root down
+through its detail boards, and the canvas moves with it. Boards with fewer than
+two shapes are left out. For each board the AI writes three to six questions,
+about one per three shapes, putting first the shapes you missed or have not seen
+yet. Questions come in four formats:
+
+- **Name the hidden shape**: every shape label on the board is blank, and the
+  shape being asked about is outlined. Type its label. Case, accents and
+  punctuation don't count, and longer labels allow a typo or two. Each label comes
+  back once answered, and the whole board fills back in before the other
+  questions. The source editor is blurred while labels are hidden, since it would
+  give them away.
+- **What comes next?**: pick the step after the outlined one, or the step a named
+  branch such as **No** leads to. Steps that also come next on another branch are
+  never offered as wrong answers.
+- **Multiple choice**: pick the shape a description fits. The answer is not
+  outlined.
+- **Explain in your words**: answer in your own words. The AI grades this one as
+  correct, partly right or incorrect, and says what was right and what was
+  missing.
+
+The AI only writes the questions. Each one has to name real shapes on the board,
+and questions that don't are dropped. The app then works out the answers to the
+first three formats from the diagram itself, so a hidden label, next step or
+choice can't be marked wrong when it is right. Wrong options the AI suggests that
+aren't on the board are replaced with other shapes from it. If a typed label was
+marked wrong but you know it was right (a synonym, say), choose **I was right**.
+
+After you answer, the card shows the right answer and a short explanation. A missed
+question comes back once, later on the same board. **Ask why** opens the Ask AI card
+on that element with a follow-up question ready to send. **Skip question**,
+**Skip board** and **End quiz** are always available.
+
+What you know is saved per document in this browser's local storage, for the 50
+most recently quizzed documents. Two right answers in a row make a shape *known*.
+A miss makes it one to review until you get it right twice again. The Quiz tab
+lists progress per board and the shapes to review. A board whose shapes are all
+known gets a single quick check, or is skipped if you answered on it within the
+last day. **Reset progress** clears a document's record. **End quiz**, a reload or
+switching documents keeps your place: **Resume** returns to the same board and
+question. In a folder project, the summary at the end offers **Continue in** each
+project file the document links to, carrying your score into that file's boards.
+
+Quiz requests answer from the diagram alone, even with **Full access** on. Like the
+rest of AI, the Quiz tab needs the local server and explains this without it.
+
 ## Full access
 
 By default the AI answers from the diagram source and diagnostics, so it can't answer

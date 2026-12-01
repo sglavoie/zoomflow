@@ -450,7 +450,7 @@ export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAi
 
   return {
     /** Open the card for `next`, restoring its thread; `focusFrom` gets focus back on close. */
-    open(next: AskTarget, focusFrom?: HTMLElement | SVGElement) {
+    open(next: AskTarget, focusFrom?: HTMLElement | SVGElement, draft?: string) {
       const boards = host.boards();
       const kind = focusKind(next, boards);
       const key = host.document();
@@ -468,6 +468,7 @@ export function setupShapeAi(scope: PaneScope, stage: HTMLElement, host: ShapeAi
       render();
       card.hidden = false;
       scope.root.setAttribute('data-asking', '');
+      if (draft !== undefined) prompt.value = draft;
       place();
       prompt.focus({ preventScroll: true });
       void checkReady();

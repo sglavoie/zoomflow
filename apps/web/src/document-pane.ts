@@ -14,6 +14,7 @@ import { createPreviewQueue } from './preview-queue';
 import { setupFullscreen } from './fullscreen';
 import type { setupAiAssistant } from './ai-assistant';
 import { setupShapeAi } from './ai-shape-popover';
+import { setupAiQuiz } from './ai-quiz';
 import { setupMobileView } from './mobile-view';
 import { projectIdOf } from './project-files';
 import { setupCanvasGuidance } from './canvas-guidance';
@@ -388,12 +389,43 @@ export function createDocumentPane(id: PaneId, root: HTMLElement, shared: PaneCo
     pin: (target, note) => boardTools.ai.pin(target, note),
     status: (message, kind) => setActivity(message, kind),
   });
+  const quiz = setupAiQuiz(scope, part<HTMLDetailsElement>('ai-assistant'), {
+    assistant: () => ai,
+    boards: () => boardTools.ai.boards(),
+    names: () => boardTools.ai.names(),
+    document: () => currentDocumentKey,
+    files: () => {
+      const context = projectSources();
+      if (!context) return;
+      return { files: context.fs, resolveFile: (link) => {
+        const href = classifyHref(link);
+        return href.kind === 'file' ? resolveFilePath(context.inputPath, href.path) : undefined;
+      } };
+    },
+    navigate: (board) => viewer.navigate(board),
+    current: () => viewer.currentBoard?.id,
+    stage: viewer.stage,
+    askWhy: (target, question) => shapeAi.open(target, undefined, question),
+    linkedFiles: () => {
+      if (!projectSources()) return [];
+      const files = new Map<string, { path: string; label: string }>();
+      for (const board of boardTools.ai.boards().values()) for (const shape of board.diagram.shapes) {
+        const href = shape.link ? classifyHref(shape.link) : undefined;
+        if (href?.kind !== 'file') continue;
+        const resolved = linkedPath(href.path);
+        if (resolved && !files.has(resolved)) files.set(resolved, { path: href.path, label: fileLabel(href.path) });
+      }
+      return [...files.values()];
+    },
+    openFile: (path) => openFileLink(path, ''),
+    status: (message, kind) => setActivity(message, kind),
+  });
   {
     // Questions asked from the diagram belong to the document on view, like the panel's.
     const assistant = editing.ai;
     const { documentSwitched, dispose } = assistant;
-    assistant.documentSwitched = () => { documentSwitched(); shapeAi.documentSwitched(); };
-    assistant.dispose = () => { dispose(); shapeAi.dispose(); };
+    assistant.documentSwitched = () => { documentSwitched(); shapeAi.documentSwitched(); quiz.documentSwitched(); };
+    assistant.dispose = () => { dispose(); shapeAi.dispose(); quiz.dispose(); };
   }
   for (const option of [missingBacklink, boundaryPorts]) option.addEventListener('change', () => { updateLint(); shared.lintChanged(); });
   diagnosticsButton.addEventListener('click', () => {
