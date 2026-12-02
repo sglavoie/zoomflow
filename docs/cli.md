@@ -4,7 +4,7 @@ Download the built CLI from [GitHub Releases](https://github.com/sglavoie/zoomfl
 and follow the [archive instructions](releases.md#downloads), or build from source below.
 The downloadable CLI needs Node.js but no pnpm or dependency installation.
 
-Install [D2 v0.9.0](https://d2lang.com/tour/install/) on `PATH` for headless
+Install [D2 v0.10.1](https://d2lang.com/tour/install/) on `PATH` for headless
 exports (`brew install d2` on macOS), then build the CLI:
 
 ```sh
@@ -27,7 +27,8 @@ which lead nowhere in a single file, are removed. With `--all`, they
 produce a ZIP using the same board paths as browser exports; in an SVG ZIP, board
 links point to the linked board's file, so the SVGs stay navigable. As in browser
 exports, only `http:`, `https:` and `mailto:` links are kept besides board links;
-any other link, such as `javascript:` or `data:`, loses its target. ZIP entry names keep
+any other link, such as `tel:` or `ftp:`, loses its target, and native D2 refuses
+`javascript:`, `vbscript:`, `data:` and `file:` links with an error. ZIP entry names keep
 board names, including Unicode; only characters and names that archives or common
 file systems reject (`/ \ < > : " | ? *`, control characters, trailing dots or
 spaces, `.`/`..`, and Windows device names such as `CON` or `LPT1`) are replaced

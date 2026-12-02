@@ -280,7 +280,7 @@ export function registerCliFilesCases() {
     await writeFile(input, 'a: {icon: https://127.0.0.1:9/x.png}');
     const result = await run(['export', input, '-o', join(temp, 'remote.svg')]);
     expect(result.code).toBe(2);
-    expect(result.stderr).toContain(`partial render written) ${input}: failed to bundle remote images`);
+    expect(result.stderr).toContain(`partial render written) ${input}: failed to bundle images: `);
     expect(result.stderr).not.toMatch(/zoomflow-[A-Za-z0-9]{6}|^(info|success):/m);
   });
 

@@ -86,10 +86,10 @@ export function registerCliExportCases() {
   });
 
   it('keeps only web, mail and followable board links in SVG exports', async () => {
-    const input = join(temp, 'unsafe-links.d2');
-    await writeFile(input, 'a: x {link: "javascript:alert(1)"}\nb.link: "data:text/html,<b>x</b>"\nc.link: layers.k\n' +
-      'd.link: "https://e.com/?a=1&b=2"\ne.link: "mailto:x@y.z"\nf.link: \'vbscript:msgbox("x")\'\nlayers.k: {g.link: "javascript:alert(2)"; h.link: _}');
-    const [single, zip] = [join(temp, 'unsafe-links.svg'), join(temp, 'unsafe-links.zip')];
+    const input = join(temp, 'other-links.d2');
+    await writeFile(input, 'a: x {link: "ftp://e.com/x"}\nb.link: "tel:+1"\nc.link: layers.k\n' +
+      'd.link: "https://e.com/?a=1&b=2"\ne.link: "mailto:x@y.z"\nf.link: "custom:x"\nlayers.k: {g.link: "tel:+2"; h.link: _}');
+    const [single, zip] = [join(temp, 'other-links.svg'), join(temp, 'other-links.zip')];
     success(await run(['export', input, '-o', single]));
     success(await run(['export', input, '--all', '-o', zip]));
     const anchors = (svg: string) => [...svg.matchAll(/<a\b[^>]*>/g)].map((match) => match[0]);
@@ -100,6 +100,41 @@ export function registerCliExportCases() {
       '<a href="https://e.com/?a=1&amp;b=2" xlink:href="https://e.com/?a=1&amp;b=2">', '<a href="mailto:x@y.z" xlink:href="mailto:x@y.z">', '<a>']);
     expect(anchors(strFromU8(files['k.svg']))).toEqual(['<a>', '<a href="root.svg" xlink:href="root.svg">']);
   }, 180_000);
+
+  it('reports the script and data links native D2 refuses, and writes nothing', async () => {
+    const input = join(temp, 'unsafe-links.d2');
+    const output = join(temp, 'unsafe-links.svg');
+    await writeFile(input, 'a: x {link: "javascript:alert(1)"}\nb.link: "data:text/html,<b>x</b>"\nc.link: \'vbscript:msgbox("x")\'');
+    const result = await run(['export', input, '-o', output]);
+    expect(result.code).toBe(2);
+    for (const line of [1, 2, 3]) expect(result.stderr).toMatch(new RegExp(`unsafe-links\\.d2:${line}:\\d+: link uses an unsafe URL scheme`));
+    expect(existsSync(output)).toBe(false);
+  });
+
+  it('exports many boards that each import the library, within D2’s expansion limit', async () => {
+    const input = join(temp, 'library-boards.d2');
+    const output = join(temp, 'library-boards.html');
+    const boards = Array.from({ length: 12 }, (_, i) => `b${i}: {\n  ...@zoomflow\n  x: {class: [zf-step; zf-filled]}\n}`);
+    await writeFile(input, `...@zoomflow\nroot\nlayers: {\n${boards.join('\n')}\n}`);
+    const result = await run(['export', input, '-o', output]);
+    success(result);
+    expect(result.stderr).toBe('');
+    const exported = embedded(await readFile(output, 'utf8'));
+    expect(exported).toHaveLength(13);
+    expect(exported[12].svg).toContain('#e9f0fa');
+  }, 180_000);
+
+  it('keeps the library entries each file of an atlas uses', async () => {
+    const root = join(temp, 'library-atlas');
+    await mkdir(root, { recursive: true });
+    await writeFile(join(root, 'a.d2'), '...@zoomflow\na: {link: ./b.d2; class: zf-decision}');
+    await writeFile(join(root, 'b.d2'), '...@zoomflow\nb: {link: ./a.d2; class: zf-terminal}');
+    const output = join(root, 'a.html');
+    success(await run(['export', join(root, 'a.d2'), '-o', output]));
+    const html = await readFile(output, 'utf8');
+    expect(html).toContain('#e38a1f');
+    expect(html).toContain('#448e77');
+  });
 
   it('escapes whitespace in board links so XML attribute normalization keeps them navigable', async () => {
     const input = join(temp, 'tab-board.d2');

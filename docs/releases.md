@@ -54,7 +54,7 @@ Each release includes two platform-independent archives and `SHA256SUMS`:
 
 - `zoomflow-cli-vX.Y.Z.tar.gz`: the built CLI, patched D2 WASM package and worker,
   fonts, standard library and dependency notices. Requires Node.js 26 or later;
-  no pnpm or dependency installation is needed. Native D2 v0.9.0 on PATH is still
+  no pnpm or dependency installation is needed. Native D2 v0.10.1 on PATH is still
   required for exports. Lint uses the bundled WASM compiler.
 - `zoomflow-web-vX.Y.Z.tar.gz`: the static production app, font and dependency
   notices, and patched compiler provenance. Serve the extracted directory with a
@@ -77,7 +77,7 @@ rest of the extracted archive beside it.
 
 ```sh
 pnpm release:build
-pnpm release:smoke # also requires native D2 v0.9.0
+pnpm release:smoke # also requires native D2 v0.10.1
 ```
 
 Archives land in `dist/release/`. The smoke test extracts the CLI outside the

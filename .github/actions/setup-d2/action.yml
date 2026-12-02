@@ -4,17 +4,17 @@ description: Install the pinned native D2 release from GitHub, verified by SHA-2
 runs:
   using: composite
   steps:
-    - name: Install D2 v0.9.0
+    - name: Install D2 v0.10.1
       shell: bash
       run: |
         set -euo pipefail
-        version=v0.9.0
+        version=v0.10.1
         # Checksums from the release's SHA256SUMS file. Update them with the version.
         case "$RUNNER_OS-$RUNNER_ARCH" in
-          Linux-X64) asset=linux-amd64; sha256=5669ddc46b99e942cc96078f4a4e36d5e62103348f4c05179ede27802fdd87a9 ;;
-          Linux-ARM64) asset=linux-arm64; sha256=ac2c028697199479acb321db1e3d68caee9f2ba492ed73caa3cd13f3829bf913 ;;
-          macOS-X64) asset=macos-amd64; sha256=cad39576a480d6bb02ea142fef1726647914b0d2da51ccc9b30b660a2b1babf0 ;;
-          macOS-ARM64) asset=macos-arm64; sha256=eaf6c0c143e56dd9fa97bfb6df25ea9c1ebce40245f056a0768cf1a6c15d3064 ;;
+          Linux-X64) asset=linux-amd64; sha256=4a1660ec19c85ff359e7345524f4707bd9884fd891daeea656f5ff8640956403 ;;
+          Linux-ARM64) asset=linux-arm64; sha256=028c6712ea58c40a909b448f1bbfa9fead88a07f16480bee3f6ed6db53ce2c8e ;;
+          macOS-X64) asset=macos-amd64; sha256=7a99bf82b7a98560236c5d0893edaf6117895d902d35d30749d5da53dcd019f5 ;;
+          macOS-ARM64) asset=macos-arm64; sha256=2584f207ac2d8ccd8fb5caee1312e4dd88c8d4d00102641e3be144c9cd211bbe ;;
           *) echo "::error::No pinned D2 $version asset for $RUNNER_OS $RUNNER_ARCH"; exit 1 ;;
         esac
         archive="$RUNNER_TEMP/d2-$version-$asset.tar.gz"

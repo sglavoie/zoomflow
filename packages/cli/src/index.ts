@@ -1,4 +1,5 @@
 import { compileSources, projectFile, within, exactCase, failedImport } from './project-sources';
+import { trimLibraries } from './trim-library';
 import { D2 } from '@d2lang/d2';
 import { boardLabel, classifyHref, exportAtlasHtml, exportAtlasZip, exportBoardsHtml, exportBoardsZip, exportGlyphSource, indexBoards, lint,
   linkSources, rebaseFileHref, renderExportBoards, resolveFilePath, shapeClass, type AtlasDocument, type CompileResponse, type Diagram, type ExportBoard,
@@ -81,7 +82,7 @@ Default output: file.svg, file.png, file.html, or file-svg.zip / file-png.zip;
  pass it to import from parent folders. SVG/PNG export without --all reads only the
  input and the files it imports; lint, HTML and --all also read the files that file
  links open. Local zoomflow.d2 files override the bundled stdlib.
-Export requires D2 v0.9.0 on PATH. Lint uses the bundled D2 compiler.
+Export requires D2 v0.10.1 on PATH. Lint uses the bundled D2 compiler.
 Boundary ports are optional; --boundary-ports checks explicit zf-in/zf-out contracts.
 --missing-backlink warns about layers without a link back to their parent.
 Lint checks that file links open .d2 files inside --root; --follow also lints every
@@ -345,12 +346,14 @@ export async function main(args = process.argv.slice(2)): Promise<number> {
       const temp = await mkdtemp(join(tmpdir(), 'zoomflow-'));
       try {
         const inputs = new Set<string>();
+        // Documents share staged files, so a library keeps what any of them names.
+        const sources = trimLibraries(Object.assign({}, ...documents.map((file) => file.files)));
+        for (const [path, source] of Object.entries(sources)) {
+          await mkdir(dirname(join(temp, path)), { recursive: true });
+          await writeFile(join(temp, path), source);
+          inputs.add(join(root, path));
+        }
         for (const file of documents) {
-          for (const [path, source] of Object.entries(file.files)) {
-            await mkdir(dirname(join(temp, path)), { recursive: true });
-            await writeFile(join(temp, path), source);
-            inputs.add(join(root, path));
-          }
           for (const asset of await stageIcons(file.compiled.diagram, join(root, file.path), root, temp)) inputs.add(asset);
         }
         // Real paths compare through symlinks and, where the disk ignores it, letter case.
@@ -358,10 +361,13 @@ export async function main(args = process.argv.slice(2)): Promise<number> {
         const realInputs = await Promise.all([...inputs].map((path) => realpath(path).catch(() => undefined)));
         if (realOutput !== undefined && realInputs.includes(realOutput)) throw new Error(`Output must not overwrite a file the diagram uses: ${shown(relative(root, output))}`);
         // D2 logs progress for every board; keep warnings and errors once, naming the user's files.
+        // Its missing-board warnings repeat the dangling-link summary below, and its deprecations suggest
+        // spellings the bundled v0.9 compiler does not read yet.
         const staged = new RegExp(String.raw`[^\s"'()]*${basename(temp)}[\\/]([^\s"'():]*)`, 'g');
         const reported = new Set<string>();
         const messages = (stderr: string) => stderr.split(/\r?\n/)
-          .filter((line) => line.trim() && !/^(?:\x1b\[[\d;]*m)*(?:info|success|debug):/.test(line))
+          .filter((line) => line.trim() && !/^(?:\x1b\[[\d;]*m)*(?:info|success|debug):/.test(line) &&
+            !/^(?:\x1b\[[\d;]*m)*warn:.*(?:: board link ".*" has no matching board; | will be removed in D2 1\.0)/.test(line))
           .map((line) => line.replace(staged, (_match, path: string) => shown(path)));
         const render = async (path: string, target: string, type: string): Promise<Buffer> => {
           try {
@@ -374,7 +380,7 @@ export async function main(args = process.argv.slice(2)): Promise<number> {
             return result.stdout;
           } catch (error) {
             const failure = error as Error & { code?: string; killed?: boolean; signal?: string | null; stderr?: Buffer };
-            if (failure.code === 'ENOENT') throw new Error('D2 executable not found. Install D2 v0.9.0 and add d2 to PATH.');
+            if (failure.code === 'ENOENT') throw new Error('D2 executable not found. Install D2 v0.10.1 and add d2 to PATH.');
             if (failure.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw new Error('D2 export failed: the rendered output was too large.');
             if (failure.killed) throw new Error('D2 export timed out after 3 minutes.');
             if (failure.signal) throw new Error(`D2 export stopped by ${failure.signal}.`);

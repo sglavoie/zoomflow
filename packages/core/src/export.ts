@@ -191,7 +191,7 @@ export function exportSourcesZip(sources: Record<string, string>): Uint8Array<Ar
 }
 
 const styleBlock = /<style\b[^>]*>(<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/style>/g;
-const fontFace = /@font-face\s*\{\s*font-family:\s*"?(d2-\d+)-(font-[\w-]+)"?;\s*src:\s*url\("([^"]+)"\);?\s*\}/g;
+const fontFace = /@font-face\s*\{\s*font-family:\s*"?(d2-\d+)-(font-[\w-]+)"?;\s*src:\s*url\("?([^")]+)"?\);?\s*\}/g;
 const xmlEntity = /&(?:#(\d+)|#x([\da-f]+)|(lt|gt|amp|quot|apos));/gi;
 const named: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 const unescapeXml = (text: string) => text.replace(xmlEntity, (_match, dec?: string, hex?: string, name?: string) =>

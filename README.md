@@ -157,7 +157,7 @@ pnpm test:e2e:production
 ```
 
 Install test browsers with `pnpm exec playwright install`. CLI export tests also
-require native D2 v0.9.0; see the [CLI setup](docs/cli.md). Production output is in
+require native D2 v0.10.1; see the [CLI setup](docs/cli.md). Production output is in
 `apps/web/dist`. The last command runs two production smoke tests, not a second
 full browser suite. To run the full matrix against the built app instead, use
 `pnpm build && pnpm test:e2e:built` in place of the two browser commands above;
