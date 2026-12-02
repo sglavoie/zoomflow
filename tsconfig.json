@@ -11,6 +11,8 @@
     "tests/**/*.ts",
     "scripts/**/*.ts",
     "*.config.ts",
+    "packages/*/vitest.config.ts",
+    "apps/*/vitest.config.ts",
     "spike/*.mjs"
   ]
 }

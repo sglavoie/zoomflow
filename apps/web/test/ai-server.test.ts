@@ -78,8 +78,7 @@ it('reports a status check that does not respond', async () => {
   await chmod(command, 0o755);
   process.env.PATH = `${fakeBin}:${originalPath}`;
   await expect(providerStatus({ provider: 'codex' })).resolves.toEqual({ available: false, reason: 'codex did not respond. Check again.' });
-  // The probe waits 5 s, which is also Vitest's default when it runs without the root config.
-}, 60_000);
+});
 
 it('starts each CLI without the user\'s own settings', async () => {
   fakeBin = await mkdtemp(join(tmpdir(), 'zoomflow-ai-test-'));
