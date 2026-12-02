@@ -11,7 +11,13 @@ export async function fitExportBounds(root: SVGSVGElement) {
   host.inert = true;
   const size = root.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
   if (size?.length === 4) { clone.setAttribute('width', String(size[2])); clone.setAttribute('height', String(size[3])); }
-  host.append(clone);
+  // SVG styles and IDs are document-wide. A shadow root keeps the copy's from repainting the live
+  // diagram while fonts load. Browsers ignore @font-face inside one, so those rules stay outside.
+  const fonts = document.createElement('style');
+  fonts.textContent = [...clone.querySelectorAll('style')]
+    .flatMap(style => style.textContent?.match(/@font-face\s*\{[^}]*\}/g) ?? []).join('\n');
+  host.append(fonts);
+  host.attachShadow({ mode: 'open' }).append(clone);
   document.body.append(host);
   try {
     // Canvas backgrounds and definitions must not keep the old diagram's dimensions alive.

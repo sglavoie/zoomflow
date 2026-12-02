@@ -168,3 +168,14 @@ test('matches viewer lighting offline and keeps downloaded images flat', async (
     }
   } finally { await offline.close(); }
 });
+
+test('measuring an example picture leaves the live diagram lit', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  // Hold the background measurement open: it waits for fonts with its copy of the SVG attached.
+  // The override is on the prototype because WebKit can collect the document.fonts object, and the override with it.
+  await page.addInitScript(() => Object.defineProperty(FontFaceSet.prototype, 'ready', { get: () => new Promise(() => {}) }));
+  await page.goto('/'); await previewReady(page);
+  await expect(page.locator('body > div[inert][style*="-100000px"]')).toBeAttached();
+  expect(await page.locator('.zf-stage .zf-filled > .shape > [fill="#e9f0fa"]').first()
+    .evaluate(node => getComputedStyle(node).fill.replace(/url\("[^"#]+#/, 'url("#'))).toBe('url("#zf-lit-step")');
+});
