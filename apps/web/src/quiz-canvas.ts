@@ -134,7 +134,7 @@ export function revealLabel(node: SVGElement) {
 }
 
 /** Run a bright stroke along a connection, from its start to its end, as the walkthrough does. */
-export function pulseEdge(edge: SVGElement | undefined) {
+export function pulseEdge(edge: SVGElement | undefined, reverse: boolean) {
   if (!edge || reducedMotion()) return;
   const path = edge.querySelector<SVGPathElement>('path.connection');
   if (!path) return;
@@ -148,7 +148,8 @@ export function pulseEdge(edge: SVGElement | undefined) {
   overlay.setAttribute('aria-hidden', 'true');
   overlay.style.strokeDasharray = `${length * .22} ${length}`;
   path.after(overlay);
-  const run = overlay.animate([{ strokeDashoffset: length * .22 }, { strokeDashoffset: -length }], { duration: 650, easing: 'ease-in-out', iterations: 2 });
+  const run = overlay.animate([{ strokeDashoffset: length * .22 }, { strokeDashoffset: -length }],
+    { duration: 650, easing: 'ease-in-out', iterations: 2, direction: reverse ? 'reverse' : 'normal' });
   run.onfinish = run.oncancel = () => overlay.remove();
 }
 

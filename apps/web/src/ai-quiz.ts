@@ -4,7 +4,7 @@ import { aiFailure } from './ai-errors';
 import { breadcrumb, describeFocus, focusKind, focusTitle, type AskTarget, type FocusOptions } from './ai-focus';
 import { renderMarkdown } from './ai-markdown';
 import { quizMastery, type MasteryLevel } from './quiz-mastery';
-import { acceptItems, answerText, boardFormats, boardOrder, describeQuizBoard, focusText, gradeLocally, MAX_FOCUS_TEXT, normalizeAnswer, priorities, questionBudget,
+import { acceptItems, answerText, boardFormats, boardOrder, describeQuizBoard, focusText, gradeLocally, MAX_FOCUS_TEXT, nextQuestionStillFits, nextSteps, normalizeAnswer, priorities, questionBudget,
   QUIZ_KINDS, quizPrompt, type QuizItem, type QuizKind, type RawQuizItem } from './quiz-model';
 import type { PaneScope } from './pane-scope';
 import { badge, boardTitle, clearPulses, edgeNodes, outerOf, placeholders, pop, pulseEdge, revealLabel, shake, shapeNodeAt, shapeNodes, typed } from './quiz-canvas';
@@ -618,9 +618,11 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     if (!session.order.length) { await start(); return; }
     session.board = Math.min(session.board, session.order.length - 1);
     message = undefined;
-    // Questions about shapes that were removed since cannot be asked.
-    session.items = session.items.filter(entry => focusKind(entry.target, boards));
-    if (!session.items.length || session.position >= session.items.length) { session.items = []; await enterBoard(); return; }
+    const position = session.position;
+    session.items = session.items.filter((entry, index) => index < position || (focusKind(entry.target, boards)
+      && (entry.kind !== 'next' || nextQuestionStillFits(entry, boards.get(entry.board)!))));
+    if (!session.items.length) { await enterBoard(); return; }
+    if (position >= session.items.length) { await nextBoard(); return; }
     await showBoard();
     ask();
   }
@@ -771,7 +773,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
       if (edge) { shapes.add(edge.src); shapes.add(edge.dst); lit.add(edge.id); }
     } else if (current.kind === 'next') {
       shapes.add(current.target.id);
-      for (const edge of edges) if (edge.src === current.target.id) hidden.add(edge.id);
+      for (const { edge } of nextSteps(board, current.target.id)) hidden.add(edge.id);
     } else if (current.kind !== 'choice') around(current.target.id);
     spot = { board: current.board, shapes, edges: lit, candidates, hidden };
   }
@@ -827,9 +829,11 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     for (const id of right) { const node = nodeFor(board, id); if (node) pop(node); }
     if (current.kind === 'next') {
       const branch = current.branch ? normalizeAnswer(current.branch) : undefined;
-      const edge = host.boards().get(board)?.diagram.connections.find(entry => entry.src === current.target.id && right.includes(entry.dst)
-        && (!branch || normalizeAnswer(entry.label ?? '') === branch));
-      if (edge) pulseEdge(edgeNodes(host.stage, board).find(node => node.dataset.connectionId === edge.id));
+      const diagramBoard = host.boards().get(board);
+      if (!diagramBoard) return;
+      const step = nextSteps(diagramBoard, current.target.id).find(({ edge, to }) => right.includes(to)
+        && (!branch || normalizeAnswer(edge.label ?? '') === branch));
+      if (step) pulseEdge(edgeNodes(host.stage, board).find(node => node.dataset.connectionId === step.edge.id), step.to === step.edge.src);
     }
   }
 

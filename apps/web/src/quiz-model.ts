@@ -1,5 +1,5 @@
 import type { Board } from '@zoomflow/core';
-import type { AskTarget } from './ai-focus';
+import { connectionArrow, type AskTarget } from './ai-focus';
 import type { MasteryLevel } from './quiz-mastery';
 
 export type QuizKind = 'label' | 'next' | 'choice' | 'explain';
@@ -57,6 +57,29 @@ export function labelMatches(input: string, label: string) {
 
 const labelledShapes = (board: Board) => board.diagram.shapes.filter(shape => shapeLabel(shape) !== '');
 
+/** Each non-loop arrow leaving a shape, with its destination in the direction of travel. */
+export function nextSteps(board: Board, from: string) {
+  const steps: { edge: Board['diagram']['connections'][number]; to: string }[] = [];
+  for (const edge of board.diagram.connections) {
+    if (edge.src === edge.dst) continue;
+    if (edge.src === from && edge.dstArrow !== 'none') steps.push({ edge, to: edge.dst });
+    if (edge.dst === from && edge.srcArrow !== 'none') steps.push({ edge, to: edge.src });
+  }
+  return steps;
+}
+
+const matchesBranch = (label: string | undefined, branch: string | undefined) =>
+  !branch || normalizeAnswer(label ?? '') === normalizeAnswer(branch);
+
+/** A saved next-step question may have been keyed before the quiz followed D2 arrowheads. */
+export function nextQuestionStillFits(item: QuizItem, board: Board) {
+  const outgoing = nextSteps(board, item.target.id);
+  const correct = new Set(outgoing.filter(({ edge }) => matchesBranch(edge.label, item.branch)).map(step => step.to));
+  const saved = item.answer.ids ?? [];
+  return correct.size > 0 && correct.size === saved.length && saved.every(id => correct.has(id))
+    && !item.options?.some(option => !correct.has(option.id) && outgoing.some(step => step.to === option.id));
+}
+
 /** Wrong options: the AI's picks that are real, different shapes with a different label, topped up from the board. */
 function distractors(board: Board, suggested: string[], exclude: Set<string>, correctLabels: Set<string>, count = 3): QuizOption[] {
   const byId = new Map(board.diagram.shapes.map(shape => [shape.id, shape]));
@@ -111,18 +134,18 @@ export function acceptItems(raw: readonly RawQuizItem[], board: Board, random: (
       if (!normalizeAnswer(label) || normalizeAnswer(question).includes(normalizeAnswer(label))) continue;
       accepted.push({ ...base, target: { kind: 'shape', board: board.id, id: shape.id }, answer: { label } });
     } else if (item.type === 'next') {
-      const outgoing = board.diagram.connections.filter(edge => edge.src === shape.id && edge.dst !== shape.id && shapes.has(edge.dst));
+      const outgoing = nextSteps(board, shape.id).filter(step => shapes.has(step.to));
       const branch = item.branch?.trim();
-      const matching = branch ? outgoing.filter(edge => normalizeAnswer(edge.label ?? '') === normalizeAnswer(branch)) : outgoing;
+      const matching = outgoing.filter(({ edge }) => matchesBranch(edge.label, branch));
       if (!matching.length) continue;
-      const ids = [...new Set(matching.map(edge => edge.dst))];
+      const ids = [...new Set(matching.map(step => step.to))];
       const correct = { id: ids[0]!, label: shapeLabel(shapes.get(ids[0]!)!) };
       // Every step that can come next is right, but only one is offered, so none of the others can be a wrong option.
-      const exclude = new Set([shape.id, ...outgoing.map(edge => edge.dst)]);
+      const exclude = new Set([shape.id, ...outgoing.map(step => step.to)]);
       const wrong = distractors(board, item.options, exclude, new Set(ids.map(id => normalizeAnswer(shapeLabel(shapes.get(id)!)))));
       if (!wrong.length) continue;
       accepted.push({ ...base, target: { kind: 'shape', board: board.id, id: shape.id }, answer: { ids }, options: shuffle([correct, ...wrong], random),
-        ...branch && { branch: matching[0]!.label!.trim() } });
+        ...branch && { branch: matching[0]!.edge.label!.trim() } });
     } else {
       const label = shapeLabel(shape);
       if (normalizeAnswer(question).includes(normalizeAnswer(label)) && normalizeAnswer(label).length > 2) continue;
@@ -197,10 +220,10 @@ export function describeQuizBoard(board: Board, trail: string[], levels: Readonl
   const labels = new Map(board.diagram.shapes.map(shape => [shape.id, shapeLabel(shape)]));
   const shapeLines = board.diagram.shapes.map(shape => {
     const level = levels.get(shape.id) ?? 'unseen';
-    const out = board.diagram.connections.filter(edge => edge.src === shape.id).length;
+    const out = nextSteps(board, shape.id).length;
     return `  - ${quoteText(labels.get(shape.id)!)} (id: ${shape.id}${shape.type ? `, shape: ${shape.type}` : ''}, outgoing: ${out}, learner: ${level})${shape.tooltip?.trim() ? ` note: ${quoteText(shape.tooltip.trim())}` : ''}`;
   });
-  const edgeLines = board.diagram.connections.map(edge => `  - ${quoteText(labels.get(edge.src) ?? edge.src)} -> ${quoteText(labels.get(edge.dst) ?? edge.dst)} (id: ${edge.id}${edge.label?.trim() ? `, label: ${quoteText(edge.label.trim())}` : ''})`);
+  const edgeLines = board.diagram.connections.map(edge => `  - ${quoteText(labels.get(edge.src) ?? edge.src)} ${connectionArrow(edge)} ${quoteText(labels.get(edge.dst) ?? edge.dst)} (id: ${edge.id}${edge.label?.trim() ? `, label: ${quoteText(edge.label.trim())}` : ''})`);
   return [`Board path (breadcrumb): ${trail.join(' › ')}`, `Board id: ${board.id}`,
     `Shapes:\n${shapeLines.join('\n') || '  (none)'}`, `Connections:\n${edgeLines.join('\n') || '  (none)'}`].join('\n');
 }
@@ -211,7 +234,7 @@ export const QUIZ_KINDS: readonly QuizKind[] = ['label', 'next', 'choice', 'expl
 /** Which formats a board can take, of the ones chosen: next-step questions need a connection, choices need two labels. */
 export function boardFormats(board: Board, chosen: readonly QuizKind[] = QUIZ_KINDS): QuizKind[] {
   const formats: QuizKind[] = ['label'];
-  if (board.diagram.connections.some(edge => edge.src !== edge.dst)) formats.push('next');
+  if (board.diagram.connections.some(edge => edge.src !== edge.dst && connectionArrow(edge) !== '--')) formats.push('next');
   if (labelledShapes(board).length >= 2) formats.push('choice');
   formats.push('explain');
   return formats.filter(kind => chosen.includes(kind));

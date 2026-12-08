@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { indexBoards } from '@zoomflow/core';
-import { acceptItems, answerText, boardFormats, boardOrder, describeQuizBoard, focusText, gradeLocally, labelMatches, MAX_FOCUS_TEXT, normalizeAnswer,
+import { acceptItems, answerText, boardFormats, boardOrder, describeQuizBoard, focusText, gradeLocally, labelMatches, MAX_FOCUS_TEXT, nextQuestionStillFits, normalizeAnswer,
   priorities, questionBudget, quizPrompt, type RawQuizItem } from '../src/quiz-model';
 import { compile } from './board-model-helpers';
 
@@ -80,6 +80,34 @@ it('keeps only questions the diagram can answer and works out their answers itse
 it('drops a next question about a branch that is not there', async () => {
   const root = (await boards()).get('root')!;
   expect(acceptItems([raw({ type: 'next', target: 'check', branch: 'Maybe' })], root)).toEqual([]);
+});
+
+it('grades the traffic light cycle in the direction of its arrowheads', async () => {
+  const root = indexBoards((await compile('Amber <- Green\nRed <- Amber\nGreen <- Red')).diagram).get('root')!;
+  for (const [target, next, previous] of [['Green', 'Amber', 'Red'], ['Amber', 'Red', 'Green'], ['Red', 'Green', 'Amber']] as const) {
+    const item = acceptItems([raw({ type: 'next', target })], root)[0]!;
+    expect(item.options!.map(option => option.id)).toContain(next);
+    expect(gradeLocally(item, next)).toBe(true);
+    expect(gradeLocally(item, previous)).toBe(false);
+    expect(nextQuestionStillFits(item, root)).toBe(true);
+    expect(nextQuestionStillFits({ ...item, answer: { ids: [previous] } }, root)).toBe(false);
+  }
+  expect(describeQuizBoard(root, [], new Map())).toContain('"Amber" <- "Green"');
+});
+
+it('follows either arrowhead on a two-way branch and ignores undirected connections', async () => {
+  const root = indexBoards((await compile('Hub <-> Peer: Both\nEnd <- Hub: Go\nHub -- Other')).diagram).get('root')!;
+  const [go, back] = acceptItems([raw({ type: 'next', target: 'Hub', branch: 'Go', options: ['Peer', 'Other'] }),
+    raw({ type: 'next', target: 'Peer', branch: 'Both' })], root);
+  expect(go?.answer.ids).toEqual(['End']);
+  expect(go?.options?.map(option => option.id).sort()).toEqual(['End', 'Other']);
+  expect(back?.answer.ids).toEqual(['Hub']);
+  const description = describeQuizBoard(root, [], new Map());
+  expect(description).toContain('"Hub" (id: Hub, shape: rectangle, outgoing: 2');
+  expect(description).toContain('"Hub" <-> "Peer"');
+  expect(description).toContain('"Hub" -- "Other"');
+  const undirected = indexBoards((await compile('A -- B\nC')).diagram).get('root')!;
+  expect(boardFormats(undirected, ['next'])).toEqual([]);
 });
 
 it('visits boards depth first and leaves out boards too small to quiz', async () => {

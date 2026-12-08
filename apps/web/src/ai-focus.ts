@@ -59,9 +59,12 @@ function list<T>(items: T[], line: (item: T) => string) {
   return shown.length ? shown.join('\n') : '  (none)';
 }
 
+export function connectionArrow(edge: Connection) {
+  return edge.srcArrow !== 'none' && edge.dstArrow !== 'none' ? '<->' : edge.dstArrow !== 'none' ? '->' : edge.srcArrow !== 'none' ? '<-' : '--';
+}
+
 function edgeLine(edge: Connection, names: Map<string, string>) {
-  const arrow = edge.srcArrow !== 'none' && edge.dstArrow !== 'none' ? '<->' : edge.dstArrow !== 'none' ? '->' : edge.srcArrow !== 'none' ? '<-' : '--';
-  return `${quoteText(names.get(edge.src) ?? edge.src)} ${arrow} ${quoteText(names.get(edge.dst) ?? edge.dst)}${edge.label?.trim() ? ` (label: ${quoteText(edge.label.trim())})` : ''}`;
+  return `${quoteText(names.get(edge.src) ?? edge.src)} ${connectionArrow(edge)} ${quoteText(names.get(edge.dst) ?? edge.dst)}${edge.label?.trim() ? ` (label: ${quoteText(edge.label.trim())})` : ''}`;
 }
 
 /** What a linked board contains, so a question about a drill-down shape can mention its detail. */
