@@ -11,7 +11,7 @@ import { badge, boardTitle, clearPulses, edgeNodes, outerOf, placeholders, pop, 
 import { showSourceTab } from './source-tabs';
 import { pageListeners } from './canvas-guidance';
 
-type Assistant = ReturnType<typeof setupAiAssistant>;
+type Assistant = Pick<ReturnType<typeof setupAiAssistant>, 'availability' | 'quiz'>;
 
 export type QuizHost = {
   assistant: () => Assistant | undefined;
@@ -39,9 +39,10 @@ export type QuizHost = {
 };
 
 type Phase = 'idle' | 'loading' | 'asking' | 'grading' | 'feedback' | 'done';
-type Feedback = { correct: boolean; verdict?: 'correct' | 'partly' | 'incorrect'; text: string; answer: string; given: string };
+type Feedback = { correct: boolean; verdict?: 'correct' | 'partly' | 'incorrect'; text: string; answer: string; given: string; picked?: string };
+type SessionItem = QuizItem & { feedback?: Feedback };
 /** A session as it is saved, so the learner can come back to the same board and question. */
-type Session = { document: string; order: string[]; board: number; items: QuizItem[]; position: number; revealed: string[];
+type Session = { document: string; order: string[]; board: number; items: SessionItem[]; position: number; revealed: string[];
   right: number; asked: number; skipped: string[]; at: number;
   /** What the learner chose before starting: where to begin, what to practise, and which formats. */
   setup?: QuizSetup;
@@ -151,7 +152,6 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
 
   let phase: Phase = 'idle';
   let session: Session | undefined;
-  let feedback: Feedback | undefined;
   let active: AbortController | undefined;
   let ready = false;
   let message: { text: string; kind: 'info' | 'error' | 'pending' } | undefined;
@@ -531,7 +531,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     return card;
   }
 
-  function renderFeedback(current: QuizItem, result: Feedback) {
+  function renderFeedback(current: SessionItem, result: Feedback) {
     const card = el('div', 'ai-quiz-card ai-quiz-feedback');
     card.dataset.result = result.verdict ?? (result.correct ? 'correct' : 'incorrect');
     const verdict = el('p', 'ai-quiz-verdict', result.verdict === 'partly' ? 'Partly right' : result.correct ? 'Correct' : 'Not quite');
@@ -574,7 +574,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
       const loading = el('div', 'ai-quiz-card ai-quiz-loading');
       loading.append(el('p', undefined, `Writing questions for ${boardId() ? trail(boardId()!) : 'this board'}…`), button('Cancel', () => active?.abort(), 'button-quiet'));
       parts.push(loading);
-    } else if (current && phase === 'feedback' && feedback) parts.push(renderFeedback(current, feedback));
+    } else if (current?.feedback && phase === 'feedback') parts.push(renderFeedback(current, current.feedback));
     else if (current) parts.push(renderQuestion(current));
     parts.push(statusLine());
     section.replaceChildren(...parts);
@@ -702,7 +702,6 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     current.items = [];
     current.position = 0;
     current.revealed = [];
-    feedback = undefined;
     phase = 'loading';
     clearCanvas();
     render();
@@ -795,8 +794,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     const current = item();
     if (!current) { void nextBoard(); return; }
     if (!focusKind(current.target, host.boards())) { session.position++; ask(); return; }
-    phase = 'asking';
-    feedback = undefined;
+    phase = current.feedback ? 'feedback' : 'asking';
     // A choice names the target in its answer, so marking it would give the answer away.
     marked = current.kind === 'choice' ? undefined : current.target;
     // Once the label questions are done, the board fills back in for the rest.
@@ -805,18 +803,19 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     typing = '';
     clearPulses(host.stage);
     spotlight(current);
-    paint();
+    if (current.feedback) showResult(current, current.feedback);
+    else paint();
     render();
     frameQuestion();
   }
 
   /** Leave the answer on the canvas: light the right shapes, shake a wrong pick, bring a hidden label back, and run
    * along the arrow a next-step question was about. */
-  function showResult(current: QuizItem, result: Feedback, picked: string) {
+  function showResult(current: QuizItem, result: Feedback) {
     const board = current.board;
     const right = current.kind === 'next' || current.kind === 'choice' ? current.answer.ids ?? []
       : current.target.kind === 'shape' && result.correct ? [current.target.id] : [];
-    const wrong = result.correct ? undefined : current.kind === 'next' || current.kind === 'choice' ? picked
+    const wrong = result.correct ? undefined : current.kind === 'next' || current.kind === 'choice' ? result.picked
       : current.kind === 'label' ? current.target.id : undefined;
     marks = { board, right, wrong };
     // The picks are made: every option stays lit, and the arrows a next-step question hid come back.
@@ -864,13 +863,14 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
       } finally { if (active === controller) active = undefined; }
     } else {
       const correct = gradeLocally(current, value);
-      result = { correct, text: current.explanation, answer: answerText(current, boards), given: current.kind === 'label' ? shown : correct ? '' : shown };
+      result = { correct, text: current.explanation, answer: answerText(current, boards), given: current.kind === 'label' ? shown : correct ? '' : shown,
+        picked: current.options && !correct ? value : undefined };
     }
     message = undefined;
     record(current, result.correct, result.verdict !== 'partly');
     if (current.kind === 'label') { session.revealed.push(current.target.id); blanking?.revealed.add(current.target.id); }
-    showResult(current, result, value);
-    feedback = result;
+    current.feedback = result;
+    showResult(current, result);
     phase = 'feedback';
     persist();
     render();
@@ -886,13 +886,13 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
   }
 
   /** The learner says a typed label was right after all: count it right and drop the retry it earned. */
-  function overrule(current: QuizItem) {
-    if (!session || !feedback) return;
+  function overrule(current: SessionItem) {
+    if (!session || !current.feedback) return;
     session.right++;
     mastery.record(session.document, current.target, true);
     const retry = session.items.findIndex((entry, index) => index > session!.position && entry.retry && entry.target.id === current.target.id && entry.kind === current.kind);
     if (retry >= 0) session.items.splice(retry, 1);
-    feedback = { ...feedback, correct: true, text: current.explanation };
+    current.feedback = { ...current.feedback, correct: true, text: current.explanation };
     marks = { board: current.board, right: [current.target.id] };
     paint();
     const node = nodeFor(current.board, current.target.id);
@@ -903,9 +903,10 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
 
   function advance(answered: boolean) {
     if (!session) return;
+    const current = item();
+    if (current) delete current.feedback;
     if (!answered) {
       // A skipped label is shown, so the board can fill back in.
-      const current = item();
       if (current?.kind === 'label') { session.revealed.push(current.target.id); blanking?.revealed.add(current.target.id); }
     }
     session.position++;
@@ -950,7 +951,6 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     clearCanvas();
     if (session && keep && phase !== 'done') persist();
     phase = 'idle';
-    feedback = undefined;
     render();
   }
 
