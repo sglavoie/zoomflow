@@ -140,7 +140,7 @@ export function setupPaneLifecycle(ctx: Context) {
       ctx.previewTimer = undefined;
       // Like opening another document: pending format and AI results no longer apply.
       ++ctx.documentRevision;
-      ctx.ai?.cancel();
+      ctx.ai?.documentSwitched();
       ctx.ai?.sourceChanged();
       ++ctx.generation;
       ctx.previewQueue.invalidate();

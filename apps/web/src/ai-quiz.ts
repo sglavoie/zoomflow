@@ -151,6 +151,7 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
   });
 
   let phase: Phase = 'idle';
+  let waitingForPreview = false;
   let session: Session | undefined;
   let active: AbortController | undefined;
   let ready = false;
@@ -412,6 +413,10 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
   }
 
   function renderIdle(done: boolean) {
+    if (waitingForPreview) {
+      section.textContent = 'Waiting for the diagram preview.';
+      return;
+    }
     const key = host.document();
     const stored = key ? loadSessions()[key] : undefined;
     const resumable = key && validSession(stored, key) ? stored : undefined;
@@ -1031,12 +1036,19 @@ export function setupAiQuiz(scope: PaneScope, panel: HTMLElement, host: QuizHost
     }, { capture: true, signal });
   });
 
+  host.stage.addEventListener('zf-previewstate', () => {
+    if (!waitingForPreview || host.stage.dataset.previewState) return;
+    waitingForPreview = false;
+    if (current === 'quiz') render();
+  }, { signal: events.signal });
+
   selectTab('ask');
   return {
     /** Open the panel on the Quiz tab. */
     open() { showSourceTab(scope.root, 'ai'); selectTab('quiz', true); },
     /** The pane shows another document: stop asking, keep the session to resume. */
-    documentSwitched() {
+    documentSwitched(waitForPreview = true) {
+      waitingForPreview = waitForPreview;
       const moving = carry;
       end();
       session = undefined;

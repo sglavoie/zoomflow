@@ -317,7 +317,8 @@ export function createDocumentPane(id: PaneId, root: HTMLElement, shared: PaneCo
 
   /** Take on a saved or renamed draft's key and name, which a saved or renamed example changes. */
   function adopt(saved: { key: string; name: string }) {
-    if (saved.key !== currentDocumentKey) {
+    const keyChanged = saved.key !== currentDocumentKey;
+    if (keyChanged) {
       editor.copyDocument(saved.key);
       viewport.copyDocument(saved.key);
       viewer.copyLayerDocument(saved.key);
@@ -327,6 +328,7 @@ export function createDocumentPane(id: PaneId, root: HTMLElement, shared: PaneCo
     currentDocumentKey = saved.key;
     documentName = saved.name;
     viewer.refreshName();
+    if (keyChanged) quiz.documentSwitched(!documentExport);
     setActivity('');
     // Identity changes do not invalidate compiled geometry or editor history.
     picker().refresh();
