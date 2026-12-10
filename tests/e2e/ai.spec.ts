@@ -249,6 +249,7 @@ test('cancel keeps the prompt and ignores a late AI response', async ({ page }) 
   await page.locator('#ai-prompt').fill('Make a change');
   await page.locator('#ai-send').click();
   await expect(page.locator('#ai-elapsed')).toHaveText(/[1-9]\d*s elapsed/);
+  await expect(page.getByText('Waiting for Claude Code…', { exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Previous queries' })).toBeDisabled();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.locator('#ai-status')).toContainText('canceled');

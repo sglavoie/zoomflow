@@ -153,7 +153,6 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
   undoButton.addEventListener('click', () => {
     if (undoRevision === read().revision && undo()) {
       status.textContent = 'AI change undone.';
-      onStatus('AI change undone.', 'info');
     }
     undoRevision = undefined;
     undoButton.hidden = true;
@@ -205,7 +204,6 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
     status.setAttribute('role', 'status');
     status.dataset.kind = 'pending';
     status.textContent = 'Checking diagram diagnostics…';
-    onStatus(status.textContent, 'info');
     try {
       const items = await diagnostics(snapshot.source);
       controller.signal.throwIfAborted();
@@ -213,7 +211,6 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
       const context = items.map(({ severity, message, source, filename, line, column }) => ({ severity, message, source,
         filename: filename === 'index' ? snapshot.name : filename, line, column }));
       status.textContent = `Waiting for ${provider.selectedOptions[0]?.textContent ?? 'AI'}…`;
-      onStatus(status.textContent, 'info');
       const response = await fetch('/api/ai', { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ provider: provider.value, prompt: question, source: snapshot.source, name: snapshot.name,
           board: snapshot.board, diagnostics: context, environment: environment.value, claudeConfigDir: claudeConfigDir.value,
@@ -229,7 +226,6 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
       if (locked) {
         status.dataset.kind = 'info';
         status.textContent = `${data.reply ? `${data.reply} ` : ''}The proposed source change was not applied. ${locked}`;
-        onStatus('AI suggested a change the read-only document cannot take.', 'info');
         prompt.value = '';
         savePrompt();
         return;
@@ -252,7 +248,6 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
       }
       status.dataset.kind = 'success';
       status.textContent = `${source !== null && source !== snapshot.source ? 'Diagram updated. ' : ''}${data.reply || 'Done.'}`;
-      onStatus(source !== null && source !== snapshot.source ? 'AI updated the source.' : 'AI response ready.', 'info');
       prompt.value = '';
       savePrompt();
     } catch (error) {
@@ -260,10 +255,8 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
         status.dataset.kind = 'info';
         if (controller.signal.reason === switchedDocument) {
           status.textContent = 'AI request canceled because you switched documents. Send the prompt again to ask about this one.';
-          onStatus('AI request for the previous document canceled.', 'info');
         } else {
           status.textContent = 'AI request canceled. Your source is unchanged.';
-          onStatus('AI request canceled.', 'info');
         }
         return;
       }
@@ -272,7 +265,6 @@ export function setupAiAssistant({ root, part, pane }: PaneScope, { read, diagno
       const failure = aiFailure(error);
       status.textContent = failure.message;
       responseDetails(failure.details);
-      onStatus('AI request failed. See the assistant response.', 'error');
     } finally {
       clearInterval(timer);
       elapsed.textContent = '';
