@@ -1,4 +1,5 @@
 import type { D2 } from '@d2lang/d2';
+import { separateConnectionLabels } from './connection-labels';
 import { diagramFonts } from './fonts';
 
 export class CompilerStartupError extends Error {
@@ -25,7 +26,15 @@ export function createCompiler(load = async (signal: AbortSignal): Promise<Resou
   signal.addEventListener('abort', abort, { once: true });
   try {
     const [, fonts] = await Promise.all([d2.ready, diagramFonts()]);
-    return { d2, fonts };
+    return { fonts, d2: {
+      async compile(input, options) {
+        const result = await d2.compile(input, options);
+        separateConnectionLabels(result.diagram, result.graph);
+        return result;
+      },
+      render: d2.render.bind(d2),
+      dispose: d2.dispose.bind(d2),
+    } };
   } catch (error) {
     void d2.dispose();
     throw error;
