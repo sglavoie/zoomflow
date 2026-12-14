@@ -40,6 +40,17 @@ export function decorateLinks(svg: Element, boards: Map<string, { name: string; 
     return false;
   }
   for (const link of svg.querySelectorAll<SVGAElement>('a')) {
+    if (link.hasAttribute('data-outside-export')) {
+      const name = link.querySelector('text')?.textContent?.trim();
+      link.dataset.linkKind = 'board';
+      link.setAttribute('role', 'link');
+      link.setAttribute('aria-disabled', 'true');
+      link.setAttribute('aria-label', name ? `${name}: Outside export scope` : 'Outside export scope');
+      const title = document.createElementNS(ns, 'title');
+      title.textContent = 'Outside export scope';
+      link.append(title);
+      continue;
+    }
     const file = link.getAttribute('data-file');
     if (file !== null) {
       // Same shape as classifyHref's file links: a relative `.d2` path with an optional `#/…` board route.

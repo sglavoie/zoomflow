@@ -28,10 +28,15 @@ function dataUrl(blob: Blob): Promise<string> {
 
 /** Embed resources before downloading or drawing onto a canvas. A `dark` boolean freezes the theme;
  * leaving it undefined keeps D2's `prefers-color-scheme` rules so the SVG follows its reader. */
-export async function prepareExportSvg(svg: string, dark?: boolean, { interactive = false, fit = false }: { interactive?: boolean; fit?: boolean } = {}): Promise<{ svg: string; warnings: string[] }> {
+export async function prepareExportSvg(svg: string, dark?: boolean, { interactive = false, fit = false, standalone = false }:
+  { interactive?: boolean; fit?: boolean; standalone?: boolean } = {}): Promise<{ svg: string; warnings: string[] }> {
   const doc = new DOMParser().parseFromString(libraryTheme(svg, interactive), 'image/svg+xml');
   const root = doc.documentElement;
   if (doc.querySelector('parsererror') || !sanitizeSvg(root)) throw new Error('Invalid SVG from renderer');
+  if (standalone) for (const anchor of root.querySelectorAll('a')) {
+    const link = classifyHref(anchor.getAttribute('href') ?? anchor.getAttribute('xlink:href') ?? '');
+    if (link.kind === 'board' || link.kind === 'file') anchor.replaceWith(...anchor.childNodes);
+  }
   let removedLinks = false;
   if (!interactive) for (const badge of root.querySelectorAll('.appendix-icon')) {
     // Tooltip badges have titles; navigation glyphs add no information to static images.
@@ -149,7 +154,10 @@ function offlineViewer(lib: typeof runtime) {
     // Routes within the file, as its own links name them.
     owner.byRoute.set(lib.parseAtlasHash(board.hash).hash, board);
   }
-  for (const owner of docs.values()) owner.byId.get('root')!.name = names.get(owner.file) || document.title;
+  for (const owner of docs.values()) {
+    const root = owner.byId.get('root');
+    if (root) root.name = names.get(owner.file) || document.title;
+  }
   const entry = docs.get(boards[0].file ?? '')!;
   let doc = entry;
   /** The project path a file link of the shown file opens, when the export holds that file. */

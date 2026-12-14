@@ -100,7 +100,7 @@ export const viewerStyle = `
   .zf-zoom-controls button { min-width: 44px; min-height: 44px; }
 }
 .zf-link-hint[hidden], .zf-pan-hint[hidden], .zf-context[hidden] { display: none; }
-.zf-stage a:not(.zf-detail-link):not([data-missing]):not(:has(> .zf-canvas-selected)):hover > g:not(.appendix-icon) { filter: drop-shadow(0 0 2px var(--focus)); }
+.zf-stage a:not(.zf-detail-link, [data-missing], [data-outside-export]):not(:has(> .zf-canvas-selected)):hover > g:not(.appendix-icon) { filter: drop-shadow(0 0 2px var(--focus)); }
 .zf-stage[data-link-preview] .zf-link-hint { display: none; }
 .zf-stage-area:has(.zf-stage[data-link-preview="pointer"]) .zf-pan-hint { visibility: hidden; }
 .zf-board-snapshot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }

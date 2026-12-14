@@ -1,6 +1,6 @@
 import { encodeShareSource, shareURL, shareLinkLimit } from './share-link';
 import { setupExportPresentation, type ExportPresentation } from './export-presentation';
-import { classifyHref, exportAtlasHtml, exportAtlasZip, exportBoardsHtml, exportBoardsZip, exportGlyphSource, exportProjectArchive,
+import { classifyHref, exportAtlasHtml, exportAtlasZip, exportBoardIds, exportBoardsHtml, exportBoardsZip, exportGlyphSource, exportProjectArchive,
   renderExportBoards, indexBoards, resolveFilePath, type AtlasDocument, type Diagram, type ExportBoard } from '@zoomflow/core';
 import type { RenderBoard } from '@zoomflow/viewer';
 import { frameExportSvg, prepareExportSvg, rasterizeSvg, offlineViewerScript, offlineViewerStyle } from '@zoomflow/viewer';
@@ -35,7 +35,10 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
     moreToggle.setAttribute('aria-expanded', String(open));
     if (open) { void updateThumbnail(); void updateShareLink(); } else { ++thumbnailRevision; ++shareRevision; }
   }
-  moreToggle.addEventListener('click', () => { showName(); presentation.refresh(exportFormat.value); setMoreOpen(Boolean(moreContent.hidden)); });
+  moreToggle.addEventListener('click', () => {
+    if (moreContent.hidden) updateExportLabel();
+    setMoreOpen(Boolean(moreContent.hidden));
+  });
   document.addEventListener('click', (event) => { if (event.target instanceof Node && !more.contains(event.target)) setMoreOpen(false); });
   more.addEventListener('focusout', (event) => { if (event.relatedTarget instanceof Node && !more.contains(event.relatedTarget)) setMoreOpen(false); });
   document.addEventListener('keydown', (event) => {
@@ -97,7 +100,7 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
     const pane = activePane();
     if (!pane?.key) { shareMessage('Open a diagram to share it.'); return; }
     if (isProject(pane)) {
-      shareMessage('A folder project cannot be shared as a link. Choose Interactive atlas (HTML) above.');
+      shareMessage('A folder project cannot be shared as a link. Export linked project files as HTML instead.');
       return;
     }
     const source = pane.source;
@@ -108,14 +111,14 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
       const url = shareURL(await encodedSource.result, location.href, hash);
       if (revision !== shareRevision) return;
       if (url.length > shareLinkLimit) {
-        shareMessage('This link exceeds 8,000 characters. Choose Interactive diagram (HTML) above.');
+        shareMessage('This link exceeds 8,000 characters. Export the diagram as HTML instead.');
         return;
       }
       preparedShare = { pane, source, hash, url };
       shareMessage('');
       shareButton.disabled = false;
     } catch {
-      if (revision === shareRevision) shareMessage('Could not prepare a share link. Choose Interactive diagram (HTML) above.');
+      if (revision === shareRevision) shareMessage('Could not prepare a share link. Export the diagram as HTML instead.');
     }
   }
   shareButton.addEventListener('click', async () => {
@@ -150,7 +153,7 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
   /** Downloads and clipboard copies use the same visible board, theme and hidden-shape choices. */
   async function boardImage(pane: DocumentPane, render: RenderBoard, target: string, dark: boolean, options = presentation.read()) {
     const layers = await pane.viewer.renderVisibleLayers();
-    const prepared = await prepareExportSvg(layers ?? await render(target), dark);
+    const prepared = await prepareExportSvg(layers ?? await render(target), dark, { standalone: true });
     return { ...prepared, svg: await frameImage(pane, prepared.svg, options, dark), layers: Boolean(layers) };
   }
 
@@ -190,7 +193,8 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
   const previewButton = document.querySelector<HTMLButtonElement>('#open-export-preview')!;
   const thumbnail = document.querySelector<HTMLImageElement>('#export-preview img')!;
   const thumbnailCaption = document.querySelector<HTMLElement>('#export-preview figcaption')!;
-  const presentation = setupExportPresentation(activePane, () => { presentation.refresh(exportFormat.value); void updateThumbnail(); });
+  const presentation = setupExportPresentation(activePane, () => { refreshPresentation(); void updateThumbnail(); });
+  function refreshPresentation() { presentation.refresh(exportFormat.value, currentScope()); }
   let thumbnailRevision = 0;
   let thumbnailKey = '';
   let thumbnailUrl: string | undefined;
@@ -215,16 +219,16 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
     const image = format === 'svg' || format === 'png';
     const dark = document.documentElement.dataset.theme === 'dark';
     const settings = presentation.read();
-    const opening = indexBoards(loaded.diagram).get(settings.opening);
-    const key = JSON.stringify([pane.key, pane.generation, image ? board.id : settings.opening, format, dark, pane.viewer.documentView, settings]);
+    const interactive = format === 'html';
+    const target = currentScope() ? board.target : interactive ? indexBoards(loaded.diagram).get(settings.opening)?.target ?? '' : '';
+    const key = JSON.stringify([pane.key, pane.generation, target, scopeChoice.value, format, dark, pane.viewer.documentView, settings]);
     if (key === thumbnailKey && thumbnailUrl) return;
     clearThumbnail();
     thumbnailCaption.textContent = 'Preparing export preview…';
     const view = pane.viewer.exportView(loaded.diagram, loaded.render);
     try {
       const prepared = image ? await boardImage(pane, view.render, board.target, dark, settings)
-        : await prepareExportSvg(await view.render(format === 'html' || format === 'atlas' ? opening?.target ?? '' : ''), dark, { interactive: format === 'html' || format === 'atlas' });
-      const interactive = format === 'html' || format === 'atlas';
+        : await prepareExportSvg(await view.render(target), dark, { interactive });
       if (!image) prepared.svg = await frameImage(pane, prepared.svg, interactive ? { frame: Boolean(settings.title || settings.subtitle), title: settings.title, subtitle: settings.subtitle } : settings, dark);
       if (request !== thumbnailRevision || moreContent.hidden || pane.documentExport !== loaded || activePane() !== pane) return;
       thumbnailUrl = URL.createObjectURL(new Blob([prepared.svg], { type: 'image/svg+xml' }));
@@ -232,7 +236,7 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
       thumbnail.hidden = false;
       thumbnailKey = key;
       thumbnailCaption.textContent = image ? 'Your image, with export visibility applied.'
-        : format === 'html' || format === 'atlas' ? 'Opening board · explore every included board in Open preview.' : 'First board · one image per included board in the ZIP.';
+        : interactive ? 'Opening board · explore the export in Open preview.' : 'First board · one image per included board in the ZIP.';
       if (prepared.warnings.length) thumbnailCaption.textContent += ` ${prepared.warnings.join(' ')}`;
     } catch {
       if (request === thumbnailRevision) { clearThumbnail(); thumbnailKey = ''; thumbnailCaption.textContent = 'Preview unavailable. Try opening Export again.'; }
@@ -250,16 +254,24 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
   });
   const exportChoices = document.querySelector<HTMLFieldSetElement>('#export-format')!;
   const exportFormat = { get value() { return exportChoices.querySelector<HTMLInputElement>('input:checked')!.value; } };
-  let explicitExportFormat = false;
-  const atlasChoice = exportChoices.querySelector<HTMLInputElement>('input[value="atlas"]')!;
-  /** Only project files offer the atlas; others fall back to one file's interactive HTML. */
-  let wantsAtlas = false;
+  const formats = [...exportChoices.querySelectorAll<HTMLInputElement>('input')];
+  const scopeChoice = document.querySelector<HTMLSelectElement>('#export-scope-choice')!;
+  const branchChoice = scopeChoice.querySelector<HTMLOptionElement>('option[value="branch"]')!;
+  const projectChoice = scopeChoice.querySelector<HTMLOptionElement>('option[value="project"]')!;
+  const currentScope = () => scopeChoice.value === 'board' || scopeChoice.value === 'branch';
+  const formatsFor = (scope: string) => scope === 'board' ? ['html', 'svg', 'png'] : ['html', 'zip', 'png-zip'];
   const isProject = (pane: DocumentPane | undefined) => Boolean(pane?.key && picker().projectName(pane.id));
+  let preferred: { scope?: string; format: string } | undefined;
   try {
     const saved = localStorage.getItem('zoomflow.export-format');
-    wantsAtlas = saved === 'atlas';
-    const choice = [...exportChoices.querySelectorAll<HTMLInputElement>('input')].find(input => input.value === saved);
-    if (choice) { choice.checked = true; explicitExportFormat = true; }
+    if (saved === 'atlas') preferred = { scope: 'project', format: 'html' };
+    else if (saved === 'svg' || saved === 'png') preferred = { scope: 'board', format: saved };
+    else if (saved === 'html') preferred = { scope: 'diagram', format: saved };
+    else if (saved === 'zip' || saved === 'png-zip') preferred = { format: saved };
+    else if (saved) {
+      const value = JSON.parse(saved);
+      if (['board', 'branch', 'diagram', 'project'].includes(value?.scope) && formatsFor(value.scope).includes(value.format)) preferred = value;
+    }
   } catch { /* Exporting works without stored preferences. */ }
   let exporting = false;
   const canExport = () => !exporting && Boolean(activePane()?.documentExport && activePane()!.current);
@@ -272,43 +284,56 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
     resetVisibility.hidden = !pane?.viewer.hasExportVisibilityChoices;
     resetVisibility.disabled = exporting || !documentExport || !pane?.viewer.hasExportVisibilityChoices;
     resetVisibility.title = 'Include every shape on every board of this diagram; keep the current layer layout.';
-    const count = documentExport ? indexBoards(documentExport.diagram).size : 0;
-    if (documentExport && !explicitExportFormat) {
-      exportChoices.querySelector<HTMLInputElement>(`input[value="${count > 1 ? 'html' : 'svg'}"]`)!.checked = true;
+    const boards = documentExport ? indexBoards(documentExport.diagram) : undefined;
+    const board = pane?.viewer.currentBoard;
+    const branch = boards && board ? exportBoardIds(boards, board.id, true) : undefined;
+    branchChoice.disabled = (branch?.size ?? 0) < 2;
+    projectChoice.hidden = projectChoice.disabled = !isProject(pane);
+    const wanted = preferred ? preferred.scope ?? (projectChoice.disabled ? 'diagram' : 'project') : undefined;
+    const scope = wanted === 'project' && projectChoice.disabled ? 'diagram'
+      : wanted === 'branch' && branchChoice.disabled ? 'board'
+        : wanted ?? (branchChoice.disabled ? 'board' : 'branch');
+    scopeChoice.value = scope;
+    const available = formatsFor(scope);
+    const format = preferred ? available.includes(preferred.format) ? preferred.format : 'html' : scope === 'branch' ? 'html' : 'svg';
+    for (const input of formats) {
+      input.closest('label')!.hidden = input.disabled = !available.includes(input.value);
+      input.checked = input.value === format;
     }
-    const project = isProject(pane);
-    atlasChoice.closest('label')!.hidden = !project;
-    if (wantsAtlas) (project ? atlasChoice : exportChoices.querySelector<HTMLInputElement>('input[value="html"]')!).checked = true;
-    const zip = exportFormat.value === 'zip' || exportFormat.value === 'png-zip';
-    const allBoards = zip || exportFormat.value === 'html';
-    const formatName = ({ svg: 'SVG', png: 'PNG', zip: 'SVG ZIP', 'png-zip': 'PNG ZIP', html: 'Interactive HTML', atlas: 'Interactive atlas HTML' } as Record<string, string>)[exportFormat.value];
-    document.querySelector('#export-scope')!.textContent = documentExport
-      ? exportFormat.value === 'atlas' ? `This file and every file it links to · ${formatName}`
-        : allBoards ? `Entire diagram${project && zip ? ' and the files it links to' : ''} · ${plural(count, 'board')} · ${formatName}`
-          : pane!.viewer.layerState.enabled ? `Visible layers · ${plural(pane!.viewer.layerState.visible.size, 'layer')} · ${formatName}`
-            : `Current board: ${pane!.viewer.currentBoard?.name ?? 'Root'} · ${formatName}`
+    const atlas = scope === 'project' && format === 'html';
+    const formatName = ({ svg: 'SVG', png: 'PNG', zip: 'SVG ZIP', 'png-zip': 'PNG ZIP', html: atlas ? 'Interactive atlas HTML' : 'Interactive HTML' } as Record<string, string>)[format];
+    const summary = document.querySelector('#export-scope')!;
+    const image = format === 'svg' || format === 'png';
+    const layers = image && pane?.viewer.layerState.enabled ? pane.viewer.layerState.visible : undefined;
+    summary.textContent = documentExport
+      ? scope === 'project' ? `This file and every file it links to · ${formatName}`
+        : scope === 'diagram' ? `Entire diagram · ${plural(boards!.size, 'board')} · ${formatName}`
+          : scope === 'branch' ? `${board?.name ?? 'Root'} and sub-boards · ${plural(branch!.size, 'board')} · ${formatName}`
+            : layers ? `Visible layers · ${plural(layers.size, 'layer')} · ${formatName}`
+              : `Current board: ${board?.name ?? 'Root'} · ${formatName}`
       : pane?.sourceError ? 'Fix source errors to export.' : 'Compile the current source to export a diagram.';
     if (documentExport) {
-      const hidden = pane!.viewer.hiddenShapeCount(allBoards || exportFormat.value === 'atlas' ? undefined : pane!.viewer.layerState.visible);
-      if (hidden) document.querySelector('#export-scope')!.textContent += ` · ${plural(hidden, 'hidden shape')} omitted`;
+      const hidden = pane!.viewer.hiddenShapeCount(scope === 'branch' ? branch : scope === 'board' ? layers ?? (board ? [board.id] : []) : undefined);
+      if (hidden) summary.textContent += ` · ${plural(hidden, 'hidden shape')} omitted`;
     }
-    exportButton.textContent = ({ svg: 'Download SVG', png: 'Download PNG', zip: 'Download SVG ZIP', 'png-zip': 'Download PNG ZIP',
-      html: 'Download HTML', atlas: 'Download atlas HTML' } as Record<string, string>)[exportFormat.value] ?? 'Download export';
-    copyPngButton.hidden = exportFormat.value !== 'png';
+    exportButton.textContent = `Download ${format === 'html' ? atlas ? 'atlas HTML' : 'HTML' : formatName}`;
+    copyPngButton.hidden = format !== 'png';
     copyPngButton.disabled = !canExport();
-    previewButton.hidden = !['html', 'atlas'].includes(exportFormat.value);
+    previewButton.hidden = format !== 'html';
     previewButton.disabled = !canExport();
-    presentation.refresh(exportFormat.value);
+    refreshPresentation();
     void updateThumbnail();
     void updateShareLink();
   }
   function rememberExportFormat() {
-    explicitExportFormat = true;
-    wantsAtlas = exportFormat.value === 'atlas';
-    try { localStorage.setItem('zoomflow.export-format', exportFormat.value); } catch { /* Optional preference. */ }
+    const scope = scopeChoice.value;
+    const format = formatsFor(scope).includes(exportFormat.value) ? exportFormat.value : 'html';
+    preferred = { scope, format };
+    try { localStorage.setItem('zoomflow.export-format', JSON.stringify(preferred)); } catch { /* Optional preference. */ }
     updateExportLabel();
   }
   exportChoices.addEventListener('change', rememberExportFormat);
+  scopeChoice.addEventListener('change', rememberExportFormat);
   exportChoices.addEventListener('click', (event) => {
     // Clicking the automatically selected format is still an explicit choice.
     if (event.target instanceof HTMLInputElement && event.target.checked) rememberExportFormat();
@@ -374,23 +399,25 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
     const settings: ExportPresentation = presentation.read();
     const exportRevision = pane.generation;
     const view = pane.viewer.exportView(loaded.diagram, loaded.render);
+    const scope = scopeChoice.value;
     exporting = true;
     exportButton.disabled = true;
     copyPngButton.disabled = true;
     previewButton.disabled = true;
     const format = exportFormat.value;
+    const atlas = scope === 'project' && format === 'html';
     const pngZip = format === 'png-zip';
     const zip = format === 'zip' || pngZip;
-    const formatName = pngZip ? 'PNG ZIP' : format === 'zip' ? 'SVG ZIP' : format === 'atlas' ? 'atlas' : format.toUpperCase();
+    const formatName = pngZip ? 'PNG ZIP' : format === 'zip' ? 'SVG ZIP' : atlas ? 'atlas' : format.toUpperCase();
     const renderOptions = { extension: pngZip ? 'png' as const : 'svg' as const };
     reportExport(`Preparing ${formatName} ${preview ? 'preview' : 'download'}…`, 'info', pane);
     const dark = document.documentElement.dataset.theme === 'dark';
     const exportName = pane.name.replace(/\.d2$/i, '');
     const htmlPresentation = { title: settings.title || pane.viewer.documentTitle, subtitle: settings.subtitle,
-      initialBoard: indexBoards(view.diagram).get(settings.opening)?.hash, startMode: settings.mode };
+      initialBoard: currentScope() ? board.hash : indexBoards(view.diagram).get(settings.opening)?.hash, startMode: settings.mode };
     const warnings: string[] = [];
     // Interactive HTML follows its reader's color scheme; images keep the theme shown here.
-    const interactive = format === 'html' || format === 'atlas';
+    const interactive = format === 'html';
     const theme = interactive ? undefined : dark;
     const prepareWith = (render: RenderBoard) => async (target: string) => {
       const result = await prepareExportSvg(await render(target), theme, { interactive });
@@ -449,7 +476,7 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
         blob = format === 'png' ? await rasterizeSvg(prepared.svg) : new Blob([prepared.svg], { type: 'image/svg+xml' });
         const authoredName = board.diagram.name || 'Root';
         name += `-${prepared.layers ? 'layers' : authoredName === 'Root' ? 'root' : safeFilename(authoredName)}.${format}`;
-      } else if (format === 'atlas' || (zip && isProject(pane))) {
+      } else if (scope === 'project') {
         const documents = await atlasDocuments();
         if (!documents) {
           previewWindow?.close();
@@ -468,14 +495,18 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
           name += '-atlas.html';
         }
       } else {
-        const boards = await renderExportBoards(view.diagram, prepare, loaded.diagnostics, renderOptions);
+        const boards = await renderExportBoards(view.diagram, prepare, loaded.diagnostics, {
+          ...renderOptions, scope: { board: scope === 'diagram' ? 'root' : board.id, descendants: scope !== 'board' },
+        });
         // Shared subsets cover the shell as well as diagram labels, including a one-board export.
         const glyphSource = format === 'html' ? exportGlyphSource(boards, htmlPresentation.title + htmlPresentation.subtitle) : undefined;
         const glyphs = glyphSource ? await loaded.renderSource(glyphSource) : undefined;
         blob = zip ? await zipDownload([{ path: '', name: exportName, boards }])
           : new Blob([exportBoardsHtml(boards, { ...htmlPresentation, script: offlineViewerScript(),
             style: offlineViewerStyle, glyphs })], { type: 'text/html' });
-        name += pngZip ? '-png.zip' : `.${format}`;
+        if (scope === 'board' || (scope === 'branch' && board.id !== 'root'))
+          name += `-${safeFilename(board.diagram.name || 'root')}${scope === 'branch' ? '-sub-boards' : ''}`;
+        name += zip ? pngZip ? '-png.zip' : '.zip' : '.html';
       }
       if (canceled()) {
         previewWindow?.close();

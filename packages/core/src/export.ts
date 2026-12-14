@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
-import { atlasHash, classifyHref, indexBoards, parseAtlasHash, resolveFilePath, type Diagram } from './index';
+import { atlasHash, boardDisplayNames, classifyHref, indexBoards, parseAtlasHash, resolveFilePath, type Board, type Diagram } from './index';
 import { boardReferences } from './references';
 import type { LintDiagnostic } from './lint';
 import { parentContext, type ParentContext } from './context';
@@ -48,13 +48,34 @@ export interface RenderExportOptions {
   skipEmpty?: boolean;
   /** The project path of the file, so its links to other files of an atlas become references. */
   path?: string;
+  /** Export a board or its authored tree, keeping its original routes. */
+  scope?: { board: string; descendants: boolean };
 }
 
-/** Render every tree node exactly once, including unlinked and empty boards. */
+/** The index is in tree order, so each selected parent is visited before its children. */
+export function exportBoardIds(boards: ReadonlyMap<string, Board>, root: string, descendants: boolean): Set<string> {
+  const selected = new Set<string>();
+  for (const board of boards.values())
+    if (board.id === root || (descendants && board.parent && selected.has(board.parent))) selected.add(board.id);
+  return selected;
+}
+
+/** Render each included tree node exactly once, including unlinked and empty boards. */
 export async function renderExportBoards(diagram: Diagram, render: (target: string) => Promise<string>,
   diagnostics: readonly LintDiagnostic[] = [], options: RenderExportOptions = {}): Promise<ExportBoard[]> {
   const boards = indexBoards(diagram);
-  const displayed = indexBoards(diagram, 'Root');
+  if (options.scope) {
+    const { board, descendants } = options.scope;
+    const selected = exportBoardIds(boards, board, descendants);
+    if (!selected.size) throw new Error('The export board was not found.');
+    boards.get(board)!.parent = undefined;
+    for (const id of boards.keys()) if (!selected.has(id)) boards.delete(id);
+  }
+  const displayed = boardDisplayNames([...boards.values()].map(board => ({ ...board, shapes: board.diagram.shapes })), 'Root');
+  const outside = (href: string) => {
+    const link = classifyHref(href);
+    return link.kind === 'file' || (link.kind === 'board' && !boards.has(link.target));
+  };
   const extension = `.${options.extension ?? 'svg'}`;
   // Names compare case-insensitively (Windows, macOS); a file and folder may not share one.
   const used = new Set<string>();
@@ -81,19 +102,21 @@ export async function renderExportBoards(diagram: Diagram, render: (target: stri
   const references = boardReferences(boards, options.path, false);
   for (const board of boards.values()) {
     const parent = board.parent ? folder(board.parent, board.kind) : '';
-    const name = board.parent ? claim(parent, segment(board.name), [extension, '']) : claim(parent, 'root', [extension]);
+    const name = board.id === 'root' ? claim(parent, 'root', [extension]) : claim(parent, segment(board.name), [extension, '']);
     places.set(board.id, { folder: parent, name });
-    result.push({ id: board.id, name: displayed.get(board.id)!.name, hash: board.hash, parent: board.parent,
+    result.push({ id: board.id, name: displayed.get(board.id)!, hash: board.hash, parent: board.parent,
       path: `${parent}${name}${extension}`, empty: board.diagram.shapes.length === 0, svg: '',
       searchShapes: board.diagram.shapes.map((shape) => ({ id: shape.id, label: ('label' in shape && shape.label) || shape.id })),
       walkthrough: {
-        shapes: board.diagram.shapes.map(shape => ({ id: shape.id, label: 'label' in shape && shape.label || shape.id, link: shape.link })),
+        shapes: board.diagram.shapes.map(shape => ({ id: shape.id, label: 'label' in shape && shape.label || shape.id,
+          link: options.scope && shape.link && outside(shape.link) ? undefined : shape.link })),
         connections: (board.diagram.connections ?? []).map(edge => ({ id: edge.id, from: edge.src, to: edge.dst, label: edge.label || '' })),
       },
       parentContext: parentContext(board, boards),
       references: references.filter((reference) => reference.board === board.id).map(({ board: _, path, ...reference }) =>
         ({ ...reference, ...path !== (options.path ?? '') && { path } })),
-      missingLinks: diagnostics.filter((item) => (item.rule === 'dangling-link' || item.rule === 'dangling-file-link') && item.board === board.id && item.shape && item.target) });
+      missingLinks: diagnostics.filter((item) => (item.rule === 'dangling-link' || item.rule === 'dangling-file-link') &&
+        item.board === board.id && item.shape && item.target && (!options.scope || !outside(item.target))) });
   }
   const targets = [...boards.values()].map((board) => board.target);
   const pending = result.map((_, index) => index).filter((index) => !(options.skipEmpty && result[index].empty));
@@ -101,7 +124,10 @@ export async function renderExportBoards(diagram: Diagram, render: (target: stri
   // After a failure, let in-flight renders settle but start no more.
   await Promise.all(Array.from({ length: Math.min(Math.max(1, options.concurrency ?? 1), pending.length) }, async () => {
     for (let index = pending.shift(); index !== undefined; index = pending.shift()) {
-      try { result[index].svg = await render(targets[index]); }
+      try {
+        const svg = await render(targets[index]);
+        result[index].svg = options.scope ? rewriteSvgLinks(svg, (href) => outside(href) ? undefined : href, true) : svg;
+      }
       catch (error) { failures.push(error); pending.length = 0; }
     }
   }));
@@ -143,13 +169,18 @@ function relativePath(from: string, to: string): string {
 const zipHref = (from: string, to: string) => encodeURI(relativePath(from, to)).replace(/[#?]/g, encodeURIComponent);
 
 /** Rewrite only navigation anchors; image and same-document graphic references keep their targets. */
-function rewriteSvgLinks(svg: string, resolve: (href: string) => string | undefined): string {
-  return svg.replace(/<a\b(?:[^>"]|"[^"]*")*>/g, (anchor) => anchor.replace(/(\s(?:xlink:)?href=")([^"]*)"/g, (attribute, prefix: string, href: string) => {
-    const decoded = unescapeXml(href);
-    const target = resolve(decoded);
-    if (target === decoded) return attribute;
-    return target === undefined ? '' : `${prefix}${target.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`;
-  }));
+function rewriteSvgLinks(svg: string, resolve: (href: string) => string | undefined, markDisabled = false): string {
+  return svg.replace(/<a\b(?:[^>"]|"[^"]*")*>/g, (anchor) => {
+    let disabled = false;
+    const rewritten = anchor.replace(/(\s(?:xlink:)?href=")([^"]*)"/g, (attribute, prefix: string, href: string) => {
+      const decoded = unescapeXml(href);
+      const target = resolve(decoded);
+      if (target === decoded) return attribute;
+      if (target === undefined) { disabled = true; return ''; }
+      return `${prefix}${target.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`;
+    });
+    return disabled && markDisabled ? rewritten.replace('<a', '<a data-outside-export=""') : rewritten;
+  });
 }
 
 /** Zip every board of every atlas file. The entry file keeps its usual layout; other files go in

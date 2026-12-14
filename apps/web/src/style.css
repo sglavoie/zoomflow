@@ -1110,6 +1110,9 @@ header > strong {
   padding: 0 0 var(--space-2);
   font-weight: 600;
 }
+.header-more-content .export-scope-choice {
+  font-weight: 600;
+}
 #export-format .export-choice {
   display: flex;
   align-items: flex-start;
@@ -1135,11 +1138,6 @@ header > strong {
 .export-choice strong {
   display: block;
   font-weight: 600;
-}
-.export-choice small {
-  font-size: var(--font-size-xs);
-  color: var(--muted);
-  margin-left: var(--space-1);
 }
 .export-choice span span {
   display: block;
@@ -3149,7 +3147,7 @@ header > strong { display: inline-flex; align-items: center; gap: 6px; font-size
 .export-presentation > summary { font-weight: 600; cursor: pointer; }
 .export-presentation > summary span { display: block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 3px; }
 .export-presentation label { display: block; margin-top: 12px; font-size: 12px; font-weight: 600; }
-.export-presentation input:not([type="checkbox"]), .export-presentation select { display: block; width: 100%; min-width: 0; margin-top: 5px; padding: 8px; border: 1px solid var(--control-border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; }
+.export-presentation input:not([type="checkbox"]), .export-presentation select, #export-scope-choice { display: block; width: 100%; min-width: 0; margin-top: 5px; padding: 8px; border: 1px solid var(--control-border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; }
 .export-presentation .field-optional { font-weight: 400; color: var(--muted); margin-left: 4px; }
 #export-frame-option { display: flex; align-items: center; gap: 8px; }
 #export-frame-option[hidden], #export-interactive-options[hidden] { display: none; }

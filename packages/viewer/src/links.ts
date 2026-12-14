@@ -23,6 +23,7 @@ export function resolveLink(href: string, exists: (id: string) => boolean, class
 export function prepareLinks(svg: Element, resolve: (href: string) => ResolvedLink, hashOf: (id: string) => string | undefined = () => undefined,
   hrefOfFile: (path: string, hash: string) => string | undefined = () => undefined) {
   for (const link of [...svg.querySelectorAll('a')]) {
+    if (link.hasAttribute('data-outside-export')) continue;
     const action = resolve(link.getAttribute('href') ?? link.getAttribute('xlink:href') ?? '');
     // An unusable link is not a control: keep its shape, drop the anchor.
     if (action.kind === 'invalid') { link.replaceWith(...link.childNodes); continue; }
@@ -51,7 +52,7 @@ export function prepareLinks(svg: Element, resolve: (href: string) => ResolvedLi
  * prevents the default for every other link, file links included. Undefined when the event missed a link. */
 export function followLink(event: Event, resolve: (href: string) => ResolvedLink): ResolvedLink | undefined {
   const link = event.target instanceof Element ? event.target.closest('a') : null;
-  if (!link) return undefined;
+  if (!link || link.hasAttribute('data-outside-export')) return undefined;
   const action = resolve(link.getAttribute('data-board') ?? link.getAttribute('data-file') ?? link.getAttribute('href') ?? link.getAttribute('xlink:href') ?? '');
   if (action.kind !== 'external') event.preventDefault();
   return action;

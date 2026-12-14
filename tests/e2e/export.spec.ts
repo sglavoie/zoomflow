@@ -89,9 +89,8 @@ test('PNG ZIP includes every linked project file once and keeps repeated board I
   await writeFile(`${folder}/unused.d2`, 'Unused');
   await page.goto('/'); await previewReady(page);
   await openFolder(page, folder); await previewReady(page);
-  await selectMenuOption(page, '#export-format', 'png-zip');
-  await expect(page.locator('#export-scope')).toHaveText('Entire diagram and the files it links to · 2 boards · PNG ZIP');
-  const path = await download(page, 'png-zip', info);
+  const path = await download(page, 'png-zip', info, 'project');
+  await expect(page.locator('#export-scope')).toHaveText('This file and every file it links to · PNG ZIP');
   expect(path).toMatch(/index-png\.zip$/);
   const files = unzipSync(await readFile(path));
   expect(Object.keys(files)).toEqual(['root.png', '@files.png', '@@files/other.d2/root.png', '@@files/other.d2/Detail.png']);
@@ -270,10 +269,10 @@ test('export choices explain outcomes and fit a short phone viewport', async ({ 
   await page.goto('/'); await previewReady(page);
   await selectMenuOption(page, '#export-format', 'html');
   const menu = page.locator('#header-more-content');
-  await expect(page.getByRole('radio', { name: /Interactive diagram HTML/ })).toBeChecked();
-  await expect(menu).toContainText('Every board, with drill-down navigation');
-  await expect(menu).toContainText('Current board image');
-  await expect(menu).toContainText('All boards as SVG');
+  await expect(page.getByRole('radio', { name: /Interactive HTML/ })).toBeChecked();
+  await expect(menu).toContainText('One file with drill-down navigation');
+  await expect(page.getByRole('radio', { name: /SVG ZIP/ })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^SVG Sharp/ })).toHaveCount(0);
   const download = page.waitForEvent('download');
   await page.locator('#export').click();
   expect((await download).suggestedFilename()).toMatch(/\.html$/);
@@ -281,14 +280,22 @@ test('export choices explain outcomes and fit a short phone viewport', async ({ 
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(450);
   await page.reload(); await previewReady(page);
   await page.locator('#header-more-toggle').click();
+  await expect(page.locator('#export-scope-choice')).toHaveValue('diagram');
   await expect(page.locator('#export-format input[value="html"]')).toBeChecked();
 });
 
-test('export defaults follow board count until an explicit choice, including across reloads', async ({ page }) => {
+test('export defaults follow the current board until an explicit choice, including across reloads', async ({ page }) => {
   await stubAiStatus(page);
   await page.goto('/'); await previewReady(page);
   const selected = page.locator('#export-format input:checked');
+  const scope = page.locator('#export-scope-choice');
   await expect(selected).toHaveValue('html');
+  await expect(scope).toHaveValue('branch');
+  await drill(page, 'root.layers.checkout');
+  await expect(scope).toHaveValue('branch');
+  await drill(page, 'root.layers.checkout.layers.charge');
+  await expect(scope).toHaveValue('board');
+  await expect(selected).toHaveValue('svg');
   await source(page).fill('one: Single board'); await previewReady(page);
   await expect(selected).toHaveValue('svg');
   await source(page).fill('one: {link: layers.child}\nlayers: {child: {a: Detail}}'); await previewReady(page);
@@ -299,6 +306,7 @@ test('export defaults follow board count until an explicit choice, including acr
   await expect(selected).toHaveValue('png');
   await page.reload(); await previewReady(page);
   await expect(selected).toHaveValue('png');
+  await expect(scope).toHaveValue('board');
 });
 
 test('clicking the recommended format makes it explicit even without preference storage', async ({ page }) => {

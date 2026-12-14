@@ -16,11 +16,11 @@ export function setupExportPresentation(active: () => DocumentPane | undefined, 
   const read = (): ExportPresentation => ({ title: title.value.trim(), subtitle: subtitle.value.trim(), opening: opening.value || 'root',
     mode: mode.value as ExportPresentation['mode'], frame: frame.checked });
   for (const input of [title, subtitle, opening, mode, frame]) input.addEventListener(input === title || input === subtitle ? 'input' : 'change', () => {
-    const value = read(); preferredOpening = value.opening;
-    if (key) try { localStorage.setItem(`zoomflow.presentation:${key}`, JSON.stringify(value)); } catch { /* Optional preference. */ }
+    if (input === opening) preferredOpening = opening.value;
+    if (key) try { localStorage.setItem(`zoomflow.presentation:${key}`, JSON.stringify({ ...read(), opening: preferredOpening })); } catch { /* Optional preference. */ }
     changed();
   });
-  function refresh(format: string) {
+  function refresh(format: string, fixedOpening: boolean) {
     const pane = active();
     if (key !== pane?.key) {
       key = pane?.key; choices = '';
@@ -34,7 +34,8 @@ export function setupExportPresentation(active: () => DocumentPane | undefined, 
     }
     title.placeholder = pane ? pane.viewer.documentTitle : 'Diagram title';
     const loaded = pane?.documentExport;
-    const boards = pane && loaded ? [...indexBoards(pane.viewer.exportView(loaded.diagram, loaded.render).diagram, pane.viewer.documentTitle).values()] : [];
+    const boards = pane && loaded && format === 'html' && !fixedOpening
+      ? [...indexBoards(pane.viewer.exportView(loaded.diagram, loaded.render).diagram, pane.viewer.documentTitle).values()] : [];
     const next = JSON.stringify(boards.map(board => [board.id, board.name, board.diagram.shapes.length]));
     if (next !== choices) {
       choices = next; opening.replaceChildren();
@@ -48,11 +49,12 @@ export function setupExportPresentation(active: () => DocumentPane | undefined, 
       }
       opening.value = [...opening.options].some(option => option.value === preferredOpening) ? preferredOpening : 'root';
     }
-    const interactive = format === 'html' || format === 'atlas';
+    const interactive = format === 'html';
+    opening.closest('label')!.hidden = fixedOpening;
     document.querySelector<HTMLElement>('#export-interactive-options')!.hidden = !interactive;
     document.querySelector<HTMLElement>('#export-frame-option')!.hidden = interactive;
     title.disabled = subtitle.disabled = !interactive && !frame.checked;
-    document.querySelector('#export-presentation-hint')!.textContent = interactive ? 'The opening view is used when no board is specified in the link.'
+    document.querySelector('#export-presentation-hint')!.textContent = interactive ? fixedOpening ? 'The export opens on the current board.' : 'The opening view is used when no board is specified in the link.'
       : frame.checked ? 'The same frame is used in your preview, downloads and clipboard image.' : 'Turn on the frame to include a title and subtitle in images.';
   }
   return { read, refresh };

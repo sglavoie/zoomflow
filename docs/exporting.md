@@ -49,23 +49,31 @@ drafts stay intact. The source parameter is removed from the address bar after
 reading it; other query parameters remain. Invalid or truncated links show a
 message and leave the normal starting document available.
 
-Links longer than **8,000 characters** are disabled; choose **Interactive diagram
-(HTML)** instead. Folder projects cannot be shared as links; choose **Interactive
-atlas (HTML)** to include linked files. Clipboard failures appear in Export so you
+Links longer than **8,000 characters** are disabled. Export the diagram as HTML
+instead. For folder projects, choose **Linked project files** and **Interactive HTML**
+to include linked files. Clipboard failures appear in Export so you
 can allow clipboard access and retry.
 
-Export offers **Interactive diagram (HTML)** for one navigable file with every
-board, **Current board image (SVG)** and **Current board image (PNG)** for the
-board on screen, and **All boards as SVG or PNG (ZIP)** for separate images. Project
-files also offer **Interactive atlas (HTML)**. HTML uses the document title shown in
+Choose a scope first, then a format.
+
+| Scope | Formats |
+| --- | --- |
+| Current board | Interactive HTML, SVG, PNG |
+| Current board and sub-boards | Interactive HTML, SVG ZIP, PNG ZIP |
+| Entire diagram | Interactive HTML, SVG ZIP, PNG ZIP |
+| Linked project files (folder projects) | Interactive atlas HTML, SVG ZIP, PNG ZIP |
+
+Board-scoped HTML opens on the current board. The sub-board scope includes every
+nested descendant. Links to diagrams or boards outside the HTML export become
+disabled indicators. HTML uses the document title shown in
 the header by default, including “Order flow” for the starter. Renaming the export
 or setting an explicit display title overrides that default; filenames and board
 routes keep their existing rules. The main button names the download.
 When PNG is selected, **Copy PNG** puts the same current board image on the clipboard
 for pasting into another app. It uses the shown theme, export visibility and visible
 layer layout. If clipboard access fails, use **Download PNG**. The HTML opens directly
-from disk without a server or network connection and includes every board, including
-cyclic links.
+from disk without a server or network connection. Links between included boards
+work even when they form cycles.
 **Find in diagram** beside the zoom controls (⌘⇧F / Ctrl+Shift+F) searches board names
 and shape labels across the exported diagram. Atlas exports offer **Find in atlas**
 across every bundled file, with file paths and board breadcrumbs to distinguish matches.
@@ -74,13 +82,11 @@ move through results, Enter to open one, or Escape to close search. Search works
 entirely offline, including boards you have not visited.
 The backlinks count beside the breadcrumbs lists the exported elements that link to
 the board on view, across every bundled file of an atlas, and opens each one.
-The export menu names the current board for SVG/PNG, or shows the total board count
-for ZIP/HTML, and explains that HTML preserves offline drill-down navigation.
-Until you choose a format, multi-board diagrams default to interactive HTML and
-single-board diagrams default to SVG. An explicit format choice takes precedence
-and is remembered when browser storage is available. One scope statement beside
-Download identifies the current board or the whole diagram; while the source has
-errors it says **Fix source errors to export.**
+The export menu defaults to **Current board and sub-boards** with **Interactive HTML**
+when the current board has descendants, and to **Current board** with **SVG** otherwise.
+It remembers explicit scope and format choices when browser storage is available.
+The download summary shows the selected scope and format. While the source has errors
+it says **Fix source errors to export.**
 SVG, PNG and ZIP exports keep the theme shown in the workspace; interactive HTML
 follows its reader's light or dark color scheme. Remote images are embedded when
 accessible; failed fetches produce a placeholder and a visible warning. ZIP paths follow the

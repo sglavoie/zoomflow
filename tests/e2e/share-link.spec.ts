@@ -74,13 +74,13 @@ test('folder projects and oversized source explain the export alternatives', asy
   await source(page).fill(`a -> b\n${noise}`);
   await previewReady(page);
   await page.getByRole('button', { name: 'Export', exact: true }).click();
-  await expect(page.locator('#share-link-hint')).toHaveText('This link exceeds 8,000 characters. Choose Interactive diagram (HTML) above.');
+  await expect(page.locator('#share-link-hint')).toHaveText('This link exceeds 8,000 characters. Export the diagram as HTML instead.');
   await expect(page.locator('#copy-share-link')).toBeDisabled();
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   await openFolder(page, projectFolder);
   await previewReady(page);
   await page.getByRole('button', { name: 'Export', exact: true }).click();
-  await expect(page.locator('#share-link-hint')).toHaveText('A folder project cannot be shared as a link. Choose Interactive atlas (HTML) above.');
+  await expect(page.locator('#share-link-hint')).toHaveText('A folder project cannot be shared as a link. Export linked project files as HTML instead.');
   await expect(page.locator('#copy-share-link')).toBeDisabled();
 });
 

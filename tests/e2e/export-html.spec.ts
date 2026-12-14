@@ -7,6 +7,75 @@ import { download } from './export-helpers';
 
 test.use({ colorScheme: 'light', reducedMotion: 'reduce' });
 
+test('exports the current board with or without its descendants and disables links outside the scope', async ({ page, context }, info) => {
+  await page.goto('/');
+  await board(page, 'root');
+  await page.locator('#file').setInputFiles({ name: 'scoped.d2', mimeType: 'text/plain', buffer: Buffer.from(`
+Checkout: {link: layers.checkout}
+layers: {
+  checkout: {
+    Pay: {link: layers.pay}
+    Home: {link: _}
+    Sibling: {link: _.layers.sibling}
+    File: {link: ./other.d2}
+    layers: {pay: {Receipt}}
+  }
+  sibling: {Private sibling}
+}
+`) });
+  await previewReady(page);
+  await drill(page, 'root.layers.checkout');
+  await openDownloads(page);
+  await expect(page.locator('#export-scope-choice')).toHaveValue('branch');
+  await expect(page.locator('#export-scope')).toHaveText('Checkout and sub-boards · 2 boards · Interactive HTML');
+  await expect(page.locator('#export-format input[value="svg"]')).toBeHidden();
+  const [preview] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Open preview' }).click()]);
+  await board(preview, 'root.layers.checkout');
+  await drill(preview, 'root.layers.checkout.layers.pay');
+  await preview.close();
+
+  const pending = page.waitForEvent('download');
+  await downloadExport(page);
+  const path = info.outputPath('branch.html');
+  await (await pending).saveAs(path);
+  const offline = await context.newPage();
+  await context.setOffline(true);
+  await offline.goto(pathToFileURL(path).href);
+  await board(offline, 'root.layers.checkout');
+  for (const name of ['Home', 'Sibling', 'File']) {
+    const indicator = offline.getByRole('link', { name: `${name}: Outside export scope` });
+    await expect(indicator).toBeVisible();
+    await expect(indicator).toHaveAttribute('aria-disabled', 'true');
+    await expect(indicator).not.toHaveAttribute('href');
+    await expect(indicator).not.toHaveAttribute('xlink:href');
+    await indicator.dispatchEvent('click');
+  }
+  const embedded = await offline.locator('#zoomflow-data').textContent();
+  expect(JSON.parse(embedded!).map((item: { id: string }) => item.id)).toEqual(['root.layers.checkout', 'root.layers.checkout.layers.pay']);
+  await drill(offline, 'root.layers.checkout.layers.pay');
+  await offline.keyboard.press('Escape');
+  await board(offline, 'root.layers.checkout');
+  await offline.keyboard.press('Escape');
+  await board(offline, 'root.layers.checkout');
+  await context.setOffline(false);
+
+  await openDownloads(page);
+  await page.selectOption('#export-scope-choice', 'board');
+  await expect(page.locator('#export-format input[value="html"]')).toBeChecked();
+  await expect(page.locator('#export-format input[value="zip"]')).toBeHidden();
+  const [single] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Open preview' }).click()]);
+  await board(single, 'root.layers.checkout');
+  await expect(single.getByRole('link', { name: 'Pay: Outside export scope' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(single.locator('.zf-stage a[href]')).toHaveCount(0);
+  await single.close();
+
+  const zip = await download(page, 'zip', info, 'branch');
+  const entries = (await readFile(zip)).toString('latin1');
+  expect(entries).toContain('checkout.svg');
+  expect(entries).toContain('checkout/pay.svg');
+  expect(entries).not.toMatch(/root\.svg|sibling\.svg/);
+});
+
 test('opens a single HTML file offline and drills every level with history and backlinks', async ({ page, context }, info) => {
   await page.goto('/');
   await board(page, 'root');
@@ -299,7 +368,7 @@ test('exports a folder project as one offline atlas and links file SVGs in the Z
   expect(html).not.toContain('broken');
 
   // ZIP entry names are stored as plain text; core tests cover the rewritten links.
-  const zip = (await readFile(await download(page, 'zip', info))).toString('latin1');
+  const zip = (await readFile(await download(page, 'zip', info, 'project'))).toString('latin1');
   for (const file of ['root.svg', '@files/health.d2/root.svg', '@files/work/index.d2/root.svg', '@files/projects/zoomflow.d2/Viewer.svg']) expect(zip).toContain(file);
 
   await context.setOffline(true);

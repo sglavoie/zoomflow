@@ -19,6 +19,8 @@ footer{padding:10px 24px;color:var(--zf-muted);font-size:12px}
 .zf-stage-area{grid-template-columns:max-content minmax(0,1fr)}
 .zf-search-trigger{grid-row:2;grid-column:2;align-self:center;justify-self:end;min-width:0;max-width:100%}
 .zf-stage .zf-search-selected{outline:3px solid var(--zf-focus);outline-offset:4px}
+.zf-stage a[data-outside-export]{cursor:default}
+.zf-stage a[data-outside-export] .appendix-icon{opacity:.55}
 .zf-search{width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:20px;border:1px solid var(--zf-border);border-radius:12px;background:var(--zf-surface);color:var(--zf-text);overflow:auto}
 .zf-search::backdrop{background:#0006}
 .zf-search-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}

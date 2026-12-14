@@ -52,15 +52,21 @@
           <div id="header-more-content" class="header-more-content" hidden>
             <label class="export-name">Name<input id="export-name" type="text" maxlength="100" spellcheck="false" autocomplete="off" aria-describedby="export-name-hint" /></label>
             <p id="export-name-hint">Names the downloaded files.</p>
-            <figure id="export-preview"><img alt="Preview of the exported diagram" hidden /><figcaption aria-live="polite"></figcaption></figure>
+            <label class="export-scope-choice">Scope
+              <select id="export-scope-choice">
+                <option value="board">Current board</option>
+                <option value="branch">Current board and sub-boards</option>
+                <option value="diagram">Entire diagram</option>
+                <option value="project" hidden disabled>Linked project files</option>
+              </select>
+            </label>
             <fieldset id="export-format">
-              <legend>What would you like to share?</legend>
-              <label class="export-choice"><input type="radio" name="export-format" value="html" /><span><strong>Interactive diagram <small>HTML</small></strong><span>Every board, with drill-down navigation. Opens offline in a browser.</span></span></label>
-              <label class="export-choice" hidden><input type="radio" name="export-format" value="atlas" /><span><strong>Interactive atlas <small>HTML</small></strong><span>This diagram and every diagram it links to, in one file. Opens offline in a browser.</span></span></label>
-              <label class="export-choice"><input type="radio" name="export-format" value="svg" checked /><span><strong>Current board image <small>SVG</small></strong><span>Sharp at any size, for documents and further editing.</span></span></label>
-              <label class="export-choice"><input type="radio" name="export-format" value="png" /><span><strong>Current board image <small>PNG</small></strong><span>A ready-to-use image for slides and messages.</span></span></label>
-              <label class="export-choice"><input type="radio" name="export-format" value="zip" /><span><strong>All boards as SVG <small>ZIP</small></strong><span>Separate images organized in folders.</span></span></label>
-              <label class="export-choice"><input type="radio" name="export-format" value="png-zip" /><span><strong>All boards as PNG <small>ZIP</small></strong><span>Separate images organized in folders.</span></span></label>
+              <legend>Format</legend>
+              <label class="export-choice"><input type="radio" name="export-format" value="html" /><span><strong>Interactive HTML</strong><span>One file with drill-down navigation. Opens offline in a browser.</span></span></label>
+              <label class="export-choice"><input type="radio" name="export-format" value="svg" checked /><span><strong>SVG</strong><span>Sharp at any size, for documents and further editing.</span></span></label>
+              <label class="export-choice"><input type="radio" name="export-format" value="png" /><span><strong>PNG</strong><span>A ready-to-use image for slides and messages.</span></span></label>
+              <label class="export-choice" hidden><input type="radio" name="export-format" value="zip" disabled /><span><strong>SVG ZIP</strong><span>One SVG per board, organized in folders.</span></span></label>
+              <label class="export-choice" hidden><input type="radio" name="export-format" value="png-zip" disabled /><span><strong>PNG ZIP</strong><span>One PNG per board, organized in folders.</span></span></label>
             </fieldset>
             <details class="export-presentation"><summary>Presentation <span>Title, opening view &amp; image frame</span></summary>
               <label>Display title <span class="field-optional">optional</span><input id="export-title" type="text" maxlength="160" /></label>
@@ -80,6 +86,7 @@
               <button id="open-export-preview" type="button" hidden disabled>Open preview ↗</button>
             </div>
             <span id="export-status" role="status" hidden></span>
+            <figure id="export-preview"><img alt="Preview of the exported diagram" hidden /><figcaption aria-live="polite"></figcaption></figure>
             <div class="export-sources">
               <button id="copy-share-link" type="button" aria-describedby="share-link-privacy share-link-hint" disabled>Copy share link</button>
               <p id="share-link-privacy">The diagram is inside the link, so anyone with the link can read it.</p>

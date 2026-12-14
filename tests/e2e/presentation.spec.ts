@@ -119,6 +119,7 @@ test('keeps presentation frame images free of edge animations', async ({ page })
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/'); await previewReady(page);
   await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.selectOption('#export-scope-choice', 'board');
   await page.locator('#export-format input[value="svg"]').check();
   await page.locator('.export-presentation > summary').click();
   await page.locator('#export-frame').check();
@@ -275,6 +276,7 @@ test('presentation opens details from nodes, badges and the keyboard, preserving
 test('offline HTML keeps presentation metadata, opens the chosen board and respects explicit deep links', async ({ page, context }, testInfo) => {
   await page.goto('/'); await previewReady(page);
   await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.selectOption('#export-scope-choice', 'diagram');
   await page.locator('.export-presentation > summary').click();
   const title = 'Order <review> & next steps';
   await page.locator('#export-title').fill(title);
@@ -307,6 +309,7 @@ test('framed SVG uses the same title, subtitle and geometry as its thumbnail wit
   await page.goto('/'); await previewReady(page);
   const original = await editorText(page);
   await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.selectOption('#export-scope-choice', 'board');
   await page.locator('#export-format input[value="svg"]').check();
   await page.locator('.export-presentation > summary').click();
   await page.locator('#export-frame').check();

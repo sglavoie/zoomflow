@@ -240,10 +240,10 @@ Home: {link: ../index.d2}
 - **Backlinks:** the count beside the breadcrumbs lists every shape and connection, in
   this file or any other project file, whose link opens the board on view; choose one to
   jump to it. See [What links here?](navigation.md#what-links-here).
-- **Exports:** **Interactive atlas (HTML)**, offered for folder projects, bundles the
+- **Exports:** Choose **Linked project files** and **Interactive HTML** to bundle the
   current file and every file it reaches through file links into one offline HTML file
   with the same cross-file breadcrumbs, Escape and Back; other files use addresses like
-  `#/@file/health.d2/Sleep`. **All boards as SVG (ZIP)** of a project file also includes
+  `#/@file/health.d2/Sleep`. **SVG ZIP** with the same scope also includes
   the files it links to, each under `@files/<path>/`, with links rewritten to their root
   SVG. The command line lints with `--follow` and exports atlases the same way; see
   [Command line and CI](cli.md).

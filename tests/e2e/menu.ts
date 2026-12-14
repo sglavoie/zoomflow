@@ -16,7 +16,10 @@ export async function selectMenuOption(page: Page, selector: string, value: stri
   }
   const view = selector === '#layout';
   if (view) await openView(page); else await openDownloads(page);
-  if (selector === '#export-format') await page.locator(`${selector} input[value="${value}"]`).check();
+  if (selector === '#export-format') {
+    await page.selectOption('#export-scope-choice', value === 'atlas' ? 'project' : ['svg', 'png'].includes(value) ? 'board' : 'diagram');
+    await page.locator(`${selector} input[value="${value === 'atlas' ? 'html' : value}"]`).click();
+  }
   else await page.selectOption(selector, value);
   if (view) await page.locator('#workspace-view > summary').click();
 }

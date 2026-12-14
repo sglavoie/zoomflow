@@ -24,6 +24,7 @@ test('editing an import in the other pane refreshes the preview, export and sour
   await previewReady(page);
   await page.locator('#viewer').click({ position: { x: 5, y: 5 } });
   await page.locator('#header-more-toggle').click();
+  await page.selectOption('#export-scope-choice', 'board');
   await page.locator('#export-format input[value="svg"]').check();
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export').click()]);
   const svg = await readFile(await download.path(), 'utf8');

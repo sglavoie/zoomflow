@@ -3,7 +3,7 @@ export { exportProjectArchive, readProjectArchive, validProjectPath, projectArch
 export { parentContext, type ParentContext } from './context';
 export { indexDiagramSearch, searchDiagram, type DiagramSearchEntry } from './search';
 export { normalizeRouteHash, resolveRouteHash } from './routes';
-export { renderExportBoards, exportBoardsZip, exportSourcesZip, exportBoardsHtml, exportGlyphSource, exportAtlasHtml, exportAtlasZip, type ExportBoard, type AtlasDocument } from './export';
+export { exportBoardIds, renderExportBoards, exportBoardsZip, exportSourcesZip, exportBoardsHtml, exportGlyphSource, exportAtlasHtml, exportAtlasZip, type ExportBoard, type AtlasDocument } from './export';
 export type { Diagram, CompileResponse, RenderOptions } from '@d2lang/d2';
 export { boardBlocks, idSegments, indexShapeSources, linkSources, parseSourceRange, rebaseFileHref, rebaseFileLinks, shapeRanges, type SourceRange, type ShapeSource } from './source';
 export { boardReferences, type BoardReference } from './references';
