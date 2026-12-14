@@ -89,6 +89,35 @@ describe('offline atlas runtime', () => {
     new Function(script.textContent!)();
   }
 
+  it('lists the bundled elements that link to a board and opens each one, marked, in its own file', () => {
+    const files = documents();
+    Object.assign(files[1].boards[0], { references: [{ id: 'Sleep', label: 'Sleep', hash: '#/Sleep' }] });
+    Object.assign(files[1].boards[1], { searchShapes: [{ id: 'Plan', label: 'Plan' }],
+      references: [{ id: 'Plan', label: 'Plan', path: 'work/plan.d2', hash: '#/Q%201' }, { id: 'Plan', label: 'Plan', path: 'lost.d2', hash: '#/' }] });
+    load('#/@file/work%2Fplan.d2/Q%201', files);
+    const toggle = document.querySelector<HTMLButtonElement>('.zf-backlinks-toggle')!;
+    const items = () => [...document.querySelectorAll<HTMLButtonElement>('.zf-backlinks-panel li button')];
+    expect(toggle.textContent).toBe('1 backlink');
+    toggle.click();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(items().map((item) => item.textContent)).toEqual(['Planhealth › Sleep · health.d2']);
+    items()[0].click();
+    expect([stage().dataset.file, stage().dataset.board]).toEqual(['health.d2', 'root.layers.Sleep']);
+    expect(stage().querySelector('.zf-backlink-arrival')?.getAttribute('data-shape-id')).toBe('Plan');
+    // The earlier file sits in the collapsed crumb's menu.
+    expect(crumbs()).toEqual(['index', '…', 'work/plan', 'health', 'Sleep']);
+    // Within a file, the origin names no file.
+    toggle.click();
+    expect(items().map((item) => item.textContent)).toEqual(['Sleephealth']);
+    // Escape in the open list closes it rather than leave the board.
+    document.querySelector<HTMLElement>('.zf-backlinks-panel')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(stage().dataset.board).toBe('root.layers.Sleep');
+    pressEscape();
+    expect(stage().dataset.board).toBe('root');
+    expect(toggle.textContent).toBe('No backlinks');
+  });
+
   it('follows file links between embedded files with breadcrumbs across them', () => {
     load();
     expect(stage().dataset.file).toBe('index.d2');

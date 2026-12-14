@@ -62,6 +62,25 @@ visually but retain their full accessible names and tooltips. This also works in
 exported HTML.
 Keyboard navigation moves focus to the new board or breadcrumb and
 announces its name.
+
+### What links here?
+
+Beside the breadcrumbs, a count such as **3 backlinks** lists every shape and
+connection whose link opens the board on view: board links within the file
+(including `_` links to a parent) and, in an open folder, file links from every
+other project file, with fragments such as `./payments.d2#/Processing` matched to
+their board. Each entry names the element, the board it sits on and, for another
+file, that file's path; several elements on one board stay separate entries.
+Choose one to open its board, in its own file when needed, frame the element and
+pulse it briefly. Breadcrumbs, Esc and browser Back lead back as after any link.
+Arrow keys, Home and End move through the list; Escape closes it.
+The list follows your edits to the open file at once. Other project files are
+compiled in the background, one at a time, the first time a board is shown and
+again after their source changes; the list says how many are still being checked
+and how many did not compile. Links to missing files or boards, external links and
+ordinary connections without a link are not backlinks. **No backlinks** means
+nothing links to the board yet; a document with a single board shows no count.
+The count also appears in offline HTML, built from the boards the export bundles.
 Switching documents preserves the active Preview or Source pane.
 On phones and tablets narrower than 1,000px, use the **Preview** and **Source** buttons to give each pane the full
 workspace. The Source button includes diagnostic counts. When compilation fails,

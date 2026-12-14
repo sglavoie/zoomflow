@@ -134,7 +134,7 @@ export function setupBoardTools(scope: PaneScope, viewer: Viewer, options: Board
     await viewer.navigate(entry.board, mode, entry.trail);
     // A delayed render must not select a shape after a different document or route opened.
     if (revision === searchRevision && boards === indexed && viewer.currentBoard?.id === board.id &&
-      viewer.currentBoard.diagram === board.diagram) options.revealMatch(entry.shape);
+      viewer.currentBoard.diagram === board.diagram) options.revealMatch(entry);
   }
 
   /** The compiled document's boards, or only the root board's text until the current source compiles. */

@@ -237,6 +237,9 @@ Home: {link: ../index.d2}
   over a project file (Ask AI still answers there, but does not apply source changes), and
   a reload shows the file you were on before it. A file that
   does not compile is drawn without its links.
+- **Backlinks:** the count beside the breadcrumbs lists every shape and connection, in
+  this file or any other project file, whose link opens the board on view; choose one to
+  jump to it. See [What links here?](navigation.md#what-links-here).
 - **Exports:** **Interactive atlas (HTML)**, offered for folder projects, bundles the
   current file and every file it reaches through file links into one offline HTML file
   with the same cross-file breadcrumbs, Escape and Back; other files use addresses like

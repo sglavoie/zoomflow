@@ -189,7 +189,7 @@ steps: {first: {Step}}`, { layout: 'elk' });
     expect(html.match(/<script/g)).toHaveLength(3);
     expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">`);
     const json = html.match(/type="application\/json">(.*?)<\/script>/s)![1];
-    expect(JSON.parse(json)).toEqual(boards);
+    expect(JSON.parse(json)).toEqual(boards.map((board) => ({ ...board, references: undefined })));
   });
 
   const face = (scope: string, name: string, data: string) => `@font-face {\n\tfont-family: ${scope}-${name};\n\tsrc: url("data:application/font-woff;base64,${data}");\n}`;
@@ -269,6 +269,27 @@ describe('atlas exports', () => {
     return [{ path: 'index.d2', name: 'index', boards: index }, { path: 'health.d2', name: 'health', boards: health },
       { path: 'work/plan.d2', name: 'work/plan', boards: plan }];
   }
+
+  it('lists, for each board, the elements of the bundled files that link to it', async () => {
+    const render = async (path: string, source: string) =>
+      renderExportBoards((await d2.compile(source, { layout: 'elk' })).diagram, async () => svg(''), [], { path });
+    const html = exportAtlasHtml([
+      { path: 'index.d2', name: 'index', boards: await render('index.d2', 'Plan: {link: "./work/plan.d2#/Q 1"}\nUp: {link: root.layers.W}\nGone: {link: ./gone.d2}\nlayers: {W: {back: {link: _}}}') },
+      { path: 'work/plan.d2', name: 'work/plan', boards: await render('work/plan.d2', 'Home: {link: ../index.d2}\nGoal -> Home: {link: "#/"}\nlayers: {"Q 1": {Goal: {link: "../index.d2#/W"}}}') },
+    ], { title: 'Life', script: 'void 0;', style: '' });
+    const boards: ExportBoard[] = JSON.parse(html.match(/id="zoomflow-data" type="application\/json">(.*?)<\/script>/s)![1]);
+    expect(Object.fromEntries(boards.map((board) => [`${board.file} ${board.id}`, board.backlinks?.map((item) => `${item.file} ${item.board} ${item.label}`)]))).toEqual({
+      'index.d2 root': ['index.d2 root.layers.W back', 'work/plan.d2 root Home'],
+      'index.d2 root.layers.W': ['index.d2 root Up', 'work/plan.d2 root.layers.Q 1 Goal'],
+      'work/plan.d2 root': undefined,
+      'work/plan.d2 root.layers.Q 1': ['index.d2 root Plan'],
+    });
+    expect(boards.some((board) => 'references' in board)).toBe(false);
+    // One file's export has no other files to link from; its own boards still list each other.
+    const single = exportBoardsHtml(await render('index.d2', 'a: {link: root.layers.B}\nb: {link: ./x.d2}\nlayers: {B: {c}}'), { title: 't', script: '', style: '' });
+    expect(JSON.parse(single.match(/id="zoomflow-data" type="application\/json">(.*?)<\/script>/s)![1]).map((board: ExportBoard) => board.backlinks))
+      .toEqual([undefined, [{ board: 'root', id: 'a', label: 'a' }]]);
+  });
 
   it('bundles every file in one offline HTML, routing other files under #/@file/', async () => {
     const html = exportAtlasHtml(await documents(), { title: 'Life', script: 'void 0;', style: '' });

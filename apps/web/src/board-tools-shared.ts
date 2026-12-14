@@ -6,6 +6,7 @@ import type { FileBoard } from './file-link-dialog';
 import type { ProjectSearchHost } from './project-search';
 import type { ProjectCheckHost } from './project-check';
 import type { AskTarget } from './ai-focus';
+import type { DiagramSearchEntry } from '@zoomflow/core';
 
 /** What a folder project offers for linking its files: this document's project path, the other files, a file's
  * boards, and opening or creating a file. `create` resolves the new file's project path, or undefined when it failed. */
@@ -28,7 +29,8 @@ export type BoardToolsOptions = {
   /** Select a shape's source; `focusEditor` moves to the source editor, as Alt+click does. */
   selectSource: (shape: string, focusEditor: boolean) => void;
   /** Show a search destination in the preview, framing and selecting its shape when present. */
-  revealMatch: (shape?: string) => void;
+  /** Show a match on the board now on view: its shape, a backlink's connection, or the board itself. */
+  revealMatch: (entry: DiagramSearchEntry) => void;
   projectSearch?: ProjectSearchHost;
   projectCheck?: ProjectCheckHost;
   /** Whether the shape's source is in this document, rather than an imported file. */

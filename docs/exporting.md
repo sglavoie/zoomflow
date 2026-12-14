@@ -72,6 +72,8 @@ across every bundled file, with file paths and board breadcrumbs to distinguish 
 Choose a result to open its board and frame and highlight its shape; use ↓ and ↑ to
 move through results, Enter to open one, or Escape to close search. Search works
 entirely offline, including boards you have not visited.
+The backlinks count beside the breadcrumbs lists the exported elements that link to
+the board on view, across every bundled file of an atlas, and opens each one.
 The export menu names the current board for SVG/PNG, or shows the total board count
 for ZIP/HTML, and explains that HTML preserves offline drill-down navigation.
 Until you choose a format, multi-board diagrams default to interactive HTML and

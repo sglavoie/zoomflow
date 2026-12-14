@@ -1,4 +1,4 @@
-import { classifyHref, indexBoards, resolveFilePath, type Diagram } from '@zoomflow/core';
+import { boardReferences, classifyHref, indexBoards, type Diagram } from '@zoomflow/core';
 import { quote } from './flow-model';
 
 /** A link from one project file to another, by project path, with the `#/…` board fragment it opens or `''`. */
@@ -13,14 +13,10 @@ export const unlinkedLabel = 'Not linked from anywhere';
 /** The links of every board of a compiled file to other files of its project, each once. */
 export function fileLinks(diagram: Diagram, path: string): FileLink[] {
   const links = new Map<string, FileLink>();
-  for (const board of indexBoards(diagram).values()) {
-    for (const item of [...board.diagram.shapes, ...board.diagram.connections]) {
-      const href = classifyHref(item.link ?? '');
-      const target = href.kind === 'file' ? resolveFilePath(path, href.path) : undefined;
-      if (href.kind !== 'file' || target === undefined || target === path) continue;
-      const hash = href.hash === '#/' ? '' : href.hash;
-      links.set(`${target}\n${hash}`, { path: target, hash });
-    }
+  for (const reference of boardReferences(indexBoards(diagram), path)) {
+    if (reference.path === path) continue;
+    const hash = reference.hash === '#/' ? '' : reference.hash;
+    links.set(`${reference.path}\n${hash}`, { path: reference.path, hash });
   }
   return [...links.values()];
 }

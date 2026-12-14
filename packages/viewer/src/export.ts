@@ -5,6 +5,7 @@ import { childToward, normalizeRouteHash, renderParentContext, resolveRouteHash,
 import { clampBox, createViewport, revealBox } from './viewport';
 import { decorateLinks, splitHitArea } from './link-cues';
 import { setupBreadcrumbs } from './breadcrumbs';
+import { setupBacklinks } from './backlinks';
 import { followLink, linkTo, prepareLinks, resolveLink } from './links';
 import { sanitizeSvg } from './sanitize';
 import { fitExportBounds } from './export-bounds';
@@ -126,7 +127,7 @@ export async function rasterizeSvg(svg: string): Promise<Blob> {
 // Every helper the runtime uses. Each must be self-contained: the runtime receives their
 // compiled source text, so they cannot reach module imports or one another directly.
 const runtime = { classifyHref, shapeClass, boardLabel, sanitizeSvg, restoreMissingLinks, simplifyTrail, renderParentContext,
-  createViewport, clampBox, revealBox, decorateLinks, splitHitArea, setupBreadcrumbs, resolveRouteHash, routeFallbackNotice,
+  createViewport, clampBox, revealBox, decorateLinks, splitHitArea, setupBreadcrumbs, setupBacklinks, resolveRouteHash, routeFallbackNotice,
   normalizeRouteHash, restoreTrail, watchHistory, childToward, resolveLink, prepareLinks, followLink, linkTo, atlasHash, parseAtlasHash, resolveFilePath,
   indexDiagramSearch, searchDiagram, setupOfflineSearch, setupArrivalMotion, setupBoardMotion, setupWalkthrough, setupMinimap };
 
@@ -179,6 +180,7 @@ function offlineViewer(lib: typeof runtime) {
   const arrival = lib.setupArrivalMotion(stage);
   const crumbs = document.querySelector<HTMLElement>('.zf-breadcrumbs')!;
   const breadcrumbs = lib.setupBreadcrumbs(crumbs);
+  const backlinks = lib.setupBacklinks(document.querySelector<HTMLElement>('.zf-backlinks')!);
   const context = document.querySelector<HTMLElement>('.zf-context')!;
   const statusRegion = document.querySelector<HTMLElement>('.zf-message > [role="status"]')!;
   const alertRegion = document.querySelector<HTMLElement>('.zf-message > [role="alert"]')!;
@@ -275,6 +277,19 @@ function offlineViewer(lib: typeof runtime) {
       // Board names already include the document title at the root.
       ...visited.map((id, index) => ({ detail: id !== 'root', name: shown.byId.get(id)!.name,
         activate: () => show(shown.byId.get(id)!, visited.slice(0, index + 1)) }))]);
+    // A lone board has nothing to link to it.
+    backlinks.render(boards.length < 2 ? undefined : { board: board.name, items: (board.backlinks ?? []).map((item) => {
+      const owner = docs.get(item.file ?? '')!;
+      const origin = owner.byId.get(item.board)!;
+      return { label: item.label, origin: ancestors(origin, owner).map((id) => owner.byId.get(id)!.name).join(' › '),
+        file: owner !== shown ? owner.file : undefined, connection: item.connection, activate: () => {
+          visit(owner, origin, ancestors(origin, owner));
+          const selector = item.connection ? '[data-connection-id]' : '[data-shape-id]';
+          const element = [...stage.querySelectorAll<SVGGraphicsElement>(selector)]
+            .find((node) => (item.connection ? node.dataset.connectionId : node.dataset.shapeId) === item.id);
+          reveal(element, 'zf-backlink-arrival');
+        } };
+    }) });
     // Fit after breadcrumbs and context have established the final stage bounds.
     stage.dispatchEvent(new Event('zf-boardchange'));
     if (focusStage || focusCrumb) {
@@ -309,21 +324,29 @@ function offlineViewer(lib: typeof runtime) {
     return lib.indexDiagramSearch(searchable).map(entry => ({ ...entry, file: owner.file,
       breadcrumb: names.size ? `${owner.file} › ${entry.breadcrumb}` : entry.breadcrumb }));
   });
-  lib.setupOfflineSearch(area, searchEntries, Boolean(fileData), lib.searchDiagram, result => {
-    const owner = docs.get(result.file)!;
-    const board = owner.byId.get(result.board)!;
+  /** Show a board of any file, as a jump that keeps a way back to the file it leaves. */
+  function visit(owner: Doc, board: ExportBoard, visits: string[]) {
     if (owner !== doc) {
-      const index = stack.findIndex(visit => visit.file === owner.file);
+      const index = stack.findIndex(entry => entry.file === owner.file);
       stack = index >= 0 ? stack.slice(0, index) : [...stack, { file: doc.file, trail }];
     }
-    show(board, result.trail, false, '', owner);
-    const shape = [...stage.querySelectorAll<SVGGraphicsElement>('[data-shape-id]')].find(node => node.dataset.shapeId === result.shape);
-    if (!shape) { stage.focus({ preventScroll: true }); return; }
-    shape.classList.add('zf-search-selected');
-    const target = shape.closest<SVGElement>('a') ?? shape;
+    show(board, visits, false, '', owner);
+  }
+  /** Mark, focus and frame an element just jumped to; without one, focus the board. */
+  function reveal(element: SVGGraphicsElement | undefined, mark: string) {
+    if (!element) { stage.focus({ preventScroll: true }); return; }
+    element.classList.add(mark);
+    // The backlink mark is a brief pulse; the search mark stays until the board changes.
+    if (mark === 'zf-backlink-arrival') setTimeout(() => element.classList.remove(mark), 1600);
+    const target = element.closest<SVGElement>('a') ?? element;
     target.setAttribute('tabindex', '0');
     target.focus({ preventScroll: true });
-    viewport.reveal([shape]);
+    viewport.reveal([element]);
+  }
+  lib.setupOfflineSearch(area, searchEntries, Boolean(fileData), lib.searchDiagram, result => {
+    const owner = docs.get(result.file)!;
+    visit(owner, owner.byId.get(result.board)!, result.trail);
+    reveal([...stage.querySelectorAll<SVGGraphicsElement>('[data-shape-id]')].find(node => node.dataset.shapeId === result.shape), 'zf-search-selected');
   });
   const walkthroughToolbar = document.createElement('div');
   walkthroughToolbar.className = 'zf-walkthrough-toolbar';

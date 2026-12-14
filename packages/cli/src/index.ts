@@ -2,7 +2,7 @@ import { compileSources, projectFile, within, exactCase, failedImport } from './
 import { trimLibraries } from './trim-library';
 import { D2 } from '@d2lang/d2';
 import { boardLabel, classifyHref, exportAtlasHtml, exportAtlasZip, exportBoardsHtml, exportBoardsZip, exportGlyphSource, indexBoards, lint,
-  linkSources, rebaseFileHref, renderExportBoards, resolveFilePath, shapeClass, type AtlasDocument, type CompileResponse, type Diagram, type ExportBoard,
+  linkSources, rebaseFileHref, rebaseFileLinks, renderExportBoards, resolveFilePath, shapeClass, type AtlasDocument, type CompileResponse, type Diagram, type ExportBoard,
   type LintOptions, type LintResult } from '@zoomflow/core';
 import { libraryTheme, offlineViewerScript, offlineViewerStyle } from '@zoomflow/viewer';
 import { execFile } from 'node:child_process';
@@ -400,7 +400,8 @@ export async function main(args = process.argv.slice(2)): Promise<number> {
             const byTarget = new Map(boards.map((board) => [board.target, board]));
             const follows = atlas ? (path: string) => bundled.has(resolveFilePath(file.path, path, false) ?? '') : undefined;
             const sources = linkSources(file.compiled);
-            const exported = await renderExportBoards(file.compiled.diagram, async (target) => {
+            // Links from imported files open what they name from this file, so its references resolve from here.
+            const exported = await renderExportBoards(rebaseFileLinks(file.compiled, file.path), async (target) => {
               const data = await render(file.path, target, format === 'html' ? 'svg' : format);
               const board = byTarget.get(target)!;
               if (format === 'png') binaries.set(JSON.stringify([file.path, board.id]), data);
@@ -408,7 +409,7 @@ export async function main(args = process.argv.slice(2)): Promise<number> {
               const link = (item: { id: string; link?: string }) => item.link && rebaseFileHref(item.link, sources.get(JSON.stringify([board.id, item.id])), file.path);
               return format === 'png' ? '' : safeLinks(compilerLinks(data.toString('utf8'), board.diagram, link), true, follows, format === 'html');
             }, format === 'html' ? file.diagnostics : [], { concurrency: availableParallelism(), skipEmpty: format === 'html',
-              extension: format === 'png' ? 'png' : 'svg' });
+              extension: format === 'png' ? 'png' : 'svg', ...atlas && { path: file.path } });
             rendered.push({ path: file.path, name: file.path.replace(/\.d2$/i, ''), boards: exported });
           }
           if (format === 'html') {

@@ -26,6 +26,7 @@ import { setupCompileError } from './compile-error';
 import { setupSaveFile } from './save-file';
 import { restoreField } from './field-preference';
 import { setupSourceTabs, showSourceTab } from './source-tabs';
+import { setupPaneBacklinks, type BacklinkEntry } from './pane-backlinks';
 
 export type { PaneId } from './pane-scope';
 export type { DocumentExport, PaneContext } from './document-pane-shared';
@@ -230,9 +231,24 @@ export function createDocumentPane(id: PaneId, root: HTMLElement, shared: PaneCo
       editor.select(entry, focusEditor);
       void highlightSelection(false);
     },
-    revealMatch: (shape) => {
+    revealMatch: (match) => {
+      const { shape } = match;
+      const backlink = 'backlink' in match ? match as BacklinkEntry : undefined;
       showView('preview');
       viewport.refresh();
+      // A backlink's element pulses once, so the link that leads to the board just left stands out.
+      const arrive = (element: Element) => {
+        element.classList.remove('zf-backlink-arrival');
+        void element.getBoundingClientRect();
+        element.classList.add('zf-backlink-arrival');
+        setTimeout(() => element.classList.remove('zf-backlink-arrival'), 1600);
+      };
+      if (backlink?.connection !== undefined) {
+        const element = boardTools.ai.element({ kind: 'connection', board: match.board, id: backlink.connection }) as SVGGraphicsElement | undefined;
+        viewer.stage.focus({ preventScroll: true });
+        if (element) { arrive(element); viewport.reveal([element]); }
+        return;
+      }
       if (shape === undefined) { viewer.stage.focus({ preventScroll: true }); return; }
       const entry = sourceMap.find(item => item.board === viewer.currentBoard?.id && item.shape === shape);
       if (entry && mappedSource === editor.source) {
@@ -248,6 +264,7 @@ export function createDocumentPane(id: PaneId, root: HTMLElement, shared: PaneCo
       const target = element.closest<SVGElement>('a') ?? element;
       if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
       target.focus({ preventScroll: true });
+      if (backlink) arrive(element);
       viewport.reveal([element]);
     },
     projectSearch: {
@@ -307,6 +324,16 @@ export function createDocumentPane(id: PaneId, root: HTMLElement, shared: PaneCo
     label: fileLabel,
     missing: (path) => !projectSources() ? openFolderMessage : fileLinks.exists(path) ? undefined : `Missing file: ${fileLabel(path)}`,
     compile: (path) => compileLinkedFile(linkedPath(path)!),
+  });
+  setupPaneBacklinks(viewer, {
+    project: () => {
+      const context = projectSources();
+      const project = currentDocumentKey && projectIdOf(currentDocumentKey);
+      return context && project ? { id: project, ...context } : undefined;
+    },
+    hidden: showsAtlas,
+    compile: (path, fs) => compileSource(fs[path], { inputPath: path, fs }),
+    open: (entry) => void (projectSources() ? openProjectMatch(entry) : boardTools.revealSearchMatch(entry)),
   });
   /** One compile per linked file of a project and that project's sources, for previews of the boards links open.
    * Every source counts, since the file may import any of them, directly or through other imports. */

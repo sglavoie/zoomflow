@@ -4,6 +4,7 @@ import { boardLabel, classifyHref, indexBoards, parentContext, type Board, type 
 import { decorateLinks, splitHitArea } from './link-cues';
 import { childToward, normalizeRouteHash, renderParentContext, resolveRouteHash, restoreTrail, routeFallbackNotice, simplifyTrail, watchHistory } from './navigation';
 import { setupBreadcrumbs } from './breadcrumbs';
+import { setupBacklinks, type BacklinkState } from './backlinks';
 import { followLink, linkTo, resolveLink } from './links';
 import { layerDepths } from './layers';
 import { setupBoardMotion } from './board-motion';
@@ -22,12 +23,15 @@ export { offlineViewerStyle } from './export-style';
 export { viewerStyle } from './viewer-style';
 export { libraryTheme } from './library-theme';
 export { setupWalkthrough, type WalkthroughBoard } from './walkthrough';
+export type { BacklinkItem, BacklinkState } from './backlinks';
 
 /** DOM viewer with an injected renderer so callers can reuse compiled documents. */
 export class Viewer {
   readonly stage = document.createElement('div');
   private readonly crumbs = document.createElement('nav');
   private readonly breadcrumbs = setupBreadcrumbs(this.crumbs);
+  private readonly crumbRow = document.createElement('div');
+  private readonly backlinks = setupBacklinks(document.createElement('div'));
   private readonly context = document.createElement('div');
   private readonly message = document.createElement('div');
   private readonly status = document.createElement('span');
@@ -97,7 +101,9 @@ export class Viewer {
     this.stage.setAttribute('role', 'region');
     this.stage.tabIndex = -1;
     this.stage.setAttribute('aria-label', 'Diagram');
-    host.replaceChildren(this.crumbs, this.context, this.message, this.announcement, this.stage);
+    this.crumbRow.className = 'zf-crumb-row';
+    this.crumbRow.append(this.crumbs, this.backlinks.element);
+    host.replaceChildren(this.crumbRow, this.context, this.message, this.announcement, this.stage);
     const options = { signal: this.events.signal };
     let pointing = false;
     this.stage.addEventListener('pointerdown', () => { pointing = true; }, options);
@@ -168,11 +174,16 @@ export class Viewer {
     else region.textContent = text;
   }
 
+  /** Show what links to the board on view beside the breadcrumbs; undefined hides it. */
+  setBacklinks(state?: BacklinkState) { this.backlinks.render(state); }
+
   setBusy(busy: boolean) { this.host.setAttribute('aria-busy', String(busy)); }
 
   setSourceShapes(sources: readonly ShapeSource[]) { this.sourceShapes = sources; }
 
   get currentBoard() { return this.boards.get(this.current); }
+  /** The boards of the document on view, by ID, with the names the viewer shows. */
+  get documentBoards(): ReadonlyMap<string, Board> { return this.boards; }
   get documentTitle() { return this.settings.name?.() ?? this.settings.files?.name?.() ?? 'Root'; }
   refreshName() {
     const root = this.boards.get('root');
@@ -461,5 +472,5 @@ export class Viewer {
   }
 
   /** Also tears down a viewport attached to this stage with setupViewport(). */
-  destroy() { ++this.revision; clearTimeout(this.messageTimer); this.stage.dispatchEvent(new Event('zf-destroy')); this.events.abort(); this.keys?.abort(); this.breadcrumbs.destroy(); this.cancelTransition(); }
+  destroy() { ++this.revision; clearTimeout(this.messageTimer); this.stage.dispatchEvent(new Event('zf-destroy')); this.events.abort(); this.keys?.abort(); this.breadcrumbs.destroy(); this.backlinks.destroy(); this.cancelTransition(); }
 }

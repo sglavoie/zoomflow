@@ -95,7 +95,8 @@ highlight. Exported HTML arrives once when opened, including offline.
    links to missing files or boards; choose an issue to open its source.
    In a folder, links to other files
    open them with breadcrumbs that lead back, and **Atlas map** under the project in the
-   filename menu draws every file and the links between them.
+   filename menu draws every file and the links between them. The backlinks count beside
+   the breadcrumbs answers **What links here?** for the board on view, across the project.
    Click an ordinary shape to select its source. On narrow screens, switch between
    **Preview** and **Source**.
    To curate an export, right-click a node and choose **Hide from export**, or focus it

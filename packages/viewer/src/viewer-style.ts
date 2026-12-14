@@ -25,6 +25,30 @@ export const viewerStyle = `
 .zf-ancestor-menu[hidden] { display: none; }
 .zf-ancestor-menu button { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; }
 .zf-breadcrumbs button[aria-current] { font-weight: bold; }
+.zf-crumb-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex-shrink: 0; }
+.zf-crumb-row > .zf-breadcrumbs { flex: 1 1 auto; }
+.zf-backlinks { flex-shrink: 0; }
+.zf-backlinks[hidden], .zf-backlinks-panel[hidden], .zf-backlinks-status[hidden] { display: none; }
+.zf-backlinks-toggle { min-height: 30px; padding: 4px 10px; border-color: transparent; border-radius: 999px; background: var(--hover); color: inherit; font-size: 13px; white-space: nowrap; }
+.zf-backlinks-toggle > .ui-icon { width: 14px; height: 14px; margin-right: 5px; }
+.zf-backlinks-toggle > :nth-child(2) { font-weight: 650; font-variant-numeric: tabular-nums; }
+.zf-backlinks-toggle[data-empty] { background: transparent; color: var(--muted); }
+.zf-backlinks-toggle[data-empty] > :nth-child(2) { font-weight: inherit; }
+.zf-backlinks-toggle[aria-expanded="true"] { border-color: var(--border); background: var(--surface); }
+.zf-backlinks-toggle[aria-busy="true"] > .zf-backlinks-noun::after { content: "…"; }
+.zf-backlinks-panel { position: fixed; z-index: 50; width: min(360px, calc(100vw - 16px)); overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 28px #20304426; }
+.zf-backlinks-panel:focus { outline: none; }
+.zf-backlinks-heading, .zf-backlinks-status { margin: 0; padding: 6px 8px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.zf-backlinks-panel ul { list-style: none; margin: 0; padding: 0; }
+.zf-backlinks-panel li button { display: block; width: 100%; min-height: 0; padding: 6px 8px; border-color: transparent; background: transparent; color: inherit; text-align: left; overflow-wrap: anywhere; }
+.zf-backlinks-panel li button:hover, .zf-backlinks-panel li button:focus-visible { background: var(--hover); }
+.zf-backlinks-panel strong, .zf-backlinks-panel small { display: block; }
+.zf-backlinks-panel small { margin-top: 2px; color: var(--muted); font-size: 12px; }
+@media (max-width: 560px) { .zf-backlinks-noun { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* A backlink's element pulses once on arrival, so the link that leads here stands out. */
+@keyframes zf-backlink-arrival { 50% { outline-color: transparent; } }
+.zf-stage .zf-backlink-arrival { outline: 3px solid var(--focus); outline-offset: 4px; }
+@media (prefers-reduced-motion: no-preference) { .zf-stage .zf-backlink-arrival { animation: zf-backlink-arrival 500ms ease-in-out 3; } }
 .zf-breadcrumbs button { background: transparent; border-color: transparent; color: var(--muted); }
 .zf-breadcrumbs button[aria-current] { color: inherit; background: var(--hover); }
 .zf-context { padding-top: 8px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }

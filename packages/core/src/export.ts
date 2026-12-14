@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
-import { atlasHash, classifyHref, indexBoards, resolveFilePath, type Diagram } from './index';
+import { atlasHash, classifyHref, indexBoards, parseAtlasHash, resolveFilePath, type Diagram } from './index';
+import { boardReferences } from './references';
 import type { LintDiagnostic } from './lint';
 import { parentContext, type ParentContext } from './context';
 import { normalizeRouteHash, resolveRouteHash } from './routes';
@@ -23,6 +24,10 @@ export interface ExportBoard {
   parentContext?: ParentContext[];
   /** The project path of the diagram file this board belongs to, in atlas exports. */
   file?: string;
+  /** The board's links to boards: `path` names another file's, by project path. Only HTML reads them, as `backlinks`. */
+  references?: { id: string; label: string; connection?: boolean; path?: string; hash: string }[];
+  /** The elements of the exported boards that link to this one, in offline HTML; `file` names another file's. */
+  backlinks?: { board: string; id: string; label: string; connection?: boolean; file?: string }[];
 }
 
 /** One diagram file of an atlas: its project path, the name its breadcrumb shows, and its rendered boards. */
@@ -41,6 +46,8 @@ export interface RenderExportOptions {
   concurrency?: number;
   /** Skip rendering boards without shapes, whose SVG the HTML viewer never shows. */
   skipEmpty?: boolean;
+  /** The project path of the file, so its links to other files of an atlas become references. */
+  path?: string;
 }
 
 /** Render every tree node exactly once, including unlinked and empty boards. */
@@ -70,6 +77,8 @@ export async function renderExportBoards(diagram: Diagram, render: (target: stri
     return result;
   };
   const result: ExportBoard[] = [];
+  // The offline viewer resolves file links without the web app's scan rules, so references do too.
+  const references = boardReferences(boards, options.path, false);
   for (const board of boards.values()) {
     const parent = board.parent ? folder(board.parent, board.kind) : '';
     const name = board.parent ? claim(parent, segment(board.name), [extension, '']) : claim(parent, 'root', [extension]);
@@ -82,6 +91,8 @@ export async function renderExportBoards(diagram: Diagram, render: (target: stri
         connections: (board.diagram.connections ?? []).map(edge => ({ id: edge.id, from: edge.src, to: edge.dst, label: edge.label || '' })),
       },
       parentContext: parentContext(board, boards),
+      references: references.filter((reference) => reference.board === board.id).map(({ board: _, path, ...reference }) =>
+        ({ ...reference, ...path !== (options.path ?? '') && { path } })),
       missingLinks: diagnostics.filter((item) => (item.rule === 'dangling-link' || item.rule === 'dangling-file-link') && item.board === board.id && item.shape && item.target) });
   }
   const targets = [...boards.values()].map((board) => board.target);
@@ -291,7 +302,15 @@ function boardsHtml(boards: readonly ExportBoard[], options: HtmlOptions, files?
   // The viewer never shows an empty board's SVG.
   const shown = boards.filter((board) => !board.empty);
   const shared = shareStyles(shown.map((board) => board.svg), options.glyphs);
-  const embedded = boards.map((board) => ({ ...board, svg: board.empty ? '' : shared.svgs[shown.indexOf(board)] }));
+  // Backlinks come only from the boards bundled here, by the file and route of the board each reference opens.
+  const key = (file: string, hash: string) => JSON.stringify([file, hash]);
+  const backlinks = new Map<string, NonNullable<ExportBoard['backlinks']>>();
+  for (const board of boards) for (const { path, hash, ...item } of board.references ?? []) {
+    const target = key(path ?? board.file ?? '', hash);
+    backlinks.set(target, [...backlinks.get(target) ?? [], { ...item, board: board.id, ...board.file !== undefined && { file: board.file } }]);
+  }
+  const embedded = boards.map((board) => ({ ...board, references: undefined, backlinks: backlinks.get(key(board.file ?? '', parseAtlasHash(board.hash).hash)),
+    svg: board.empty ? '' : shared.svgs[shown.indexOf(board)] }));
   // SVG labels can contain HTML closing tags. Never embed unescaped JSON in a script.
   const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const data = json(embedded);
@@ -301,7 +320,7 @@ function boardsHtml(boards: readonly ExportBoard[], options: HtmlOptions, files?
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title><style>${options.style}</style>${style ? `<style id="zoomflow-svg-style">${style}</style>` : ''}</head><body>
-<header><h1>${title}</h1>${subtitle ? `<p>${subtitle}</p>` : ''}</header><main id="viewer"><nav class="zf-breadcrumbs" aria-label="Breadcrumb"></nav><div class="zf-context" role="group" aria-label="Parent connections" hidden></div><div class="zf-message"><span role="status"></span><span role="alert"></span></div><div class="zf-visually-hidden" aria-live="polite"></div><div class="zf-stage" role="region" aria-label="Diagram" tabindex="-1"></div></main>
+<header><h1>${title}</h1>${subtitle ? `<p>${subtitle}</p>` : ''}</header><main id="viewer"><div class="zf-crumb-row"><nav class="zf-breadcrumbs" aria-label="Breadcrumb"></nav><div class="zf-backlinks" hidden></div></div><div class="zf-context" role="group" aria-label="Parent connections" hidden></div><div class="zf-message"><span role="status"></span><span role="alert"></span></div><div class="zf-visually-hidden" aria-live="polite"></div><div class="zf-stage" role="region" aria-label="Diagram" tabindex="-1"></div></main>
 <footer>Select a linked shape to explore · Esc or Backspace goes up</footer>
 <script id="zoomflow-data" type="application/json">${data}</script><script id="zoomflow-presentation" type="application/json">${json({ initialBoard: boards.some(board => board.hash === options.initialBoard) ? options.initialBoard : boards[0]?.hash, startMode: options.startMode ?? 'explore' })}</script>${files ? `<script id="zoomflow-files" type="application/json">${json(files)}</script>` : ''}<script>${options.script}</script></body></html>`;
 }

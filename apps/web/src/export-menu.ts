@@ -433,7 +433,7 @@ export function setupExportMenu(activePane: () => DocumentPane | undefined, pick
           file = { ...file, ...pane.viewer.exportView(file.diagram, file.render, `project:${projectIdOf(pane.key!)}:${path}`) };
         }
         if (canceled()) return undefined;
-        const boards = await renderExportBoards(file.diagram, prepareWith(file.render), file.diagnostics, renderOptions);
+        const boards = await renderExportBoards(file.diagram, prepareWith(file.render), file.diagnostics, { ...renderOptions, path });
         if (canceled()) return undefined;
         documents.push({ path, name: displayTitle(path), boards });
         for (const linked of linkedFiles(file.diagram, path)) if (Object.hasOwn(fs, linked) && !queue.includes(linked)) queue.push(linked);
