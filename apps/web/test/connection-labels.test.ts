@@ -1,6 +1,6 @@
 import { D2 } from '@d2lang/d2';
 import { expect, it } from 'vitest';
-import { separateConnectionLabels } from '../src/connection-labels';
+import { prepareConnections } from '../src/connection-labels';
 
 it('separates rendered multiline labels on a nested board and preserves the routed paths', async () => {
   const d2 = new D2();
@@ -27,7 +27,7 @@ it('separates rendered multiline labels on a nested board and preserves the rout
     const before = await render();
     expect(boxes(before)).toHaveLength(7);
     expect(collisions(boxes(before)).length).toBeGreaterThan(0);
-    separateConnectionLabels(diagram, graph);
+    prepareConnections(diagram, graph, false);
     const after = await render();
     expect(boxes(after)).toHaveLength(7);
     expect(collisions(boxes(after))).toHaveLength(0);

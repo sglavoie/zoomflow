@@ -35,9 +35,18 @@ function labelOnRoute(edge: Connection, fixed: boolean) {
   return { edge, boxAt, box: boxAt(centered ? 0.5 : edge.labelPercentage), movable: centered && !fixed && !edge.isCurve };
 }
 
-export function separateConnectionLabels(board: Diagram, graph: Graph | undefined) {
+export function prepareConnections(board: Diagram, graph: Graph | undefined, lightConnectors: boolean) {
   for (const kind of ['layers', 'scenarios', 'steps'] as const) {
-    for (const [i, child] of (board[kind] ?? []).entries()) if (child) separateConnectionLabels(child, graph?.[kind]?.[i]);
+    for (const [i, child] of (board[kind] ?? []).entries()) if (child) prepareConnections(child, graph?.[kind]?.[i], lightConnectors);
+  }
+  // D2's -> glob matches either one-way operator, independent of custom arrowheads.
+  if (lightConnectors && graph) {
+    for (const [i, edge] of board.connections.entries()) {
+      const raw = graph.edges[i];
+      if (!raw?.attributes || raw.src_arrow === raw.dst_arrow) continue;
+      edge.strokeWidth = 1;
+      raw.attributes.style.strokeWidth = { value: '1' };
+    }
   }
   if (board.connections.length < 2) return;
   const labels = board.connections.map((edge, i) => labelOnRoute(edge, Boolean(graph?.edges[i]?.attributes?.labelPosition)))

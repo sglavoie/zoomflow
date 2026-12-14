@@ -1,6 +1,23 @@
-import type { D2 } from '@d2lang/d2';
-import { separateConnectionLabels } from './connection-labels';
+import type { CompileRequest, D2 } from '@d2lang/d2';
+import standardLibrary from '../../../stdlib/zoomflow.d2?raw';
+import { prepareConnections } from './connection-labels';
 import { diagramFonts } from './fonts';
+
+const connectorRule = '(*** -> ***)[*]: {style.stroke-width: 1}';
+const libraryWithoutRule = standardLibrary.replace(connectorRule, '');
+const leadingImport = /^(?:[ \t]*(?:#[^\n]*)?\n)*[ \t]*\.\.\.@zoomflow(?:\.d2)?[ \t]*(?:#.*)?(?:\n|$)/;
+
+/** D2 repeatedly matches the library's cross-board glob as it builds the graph.
+ * Only defer it for a leading whole-library import with no competing width rules. */
+function deferConnectorStyle(input: CompileRequest | string) {
+  if (typeof input === 'string' || !input.inputPath) return input;
+  const { fs, inputPath } = input;
+  const library = inputPath.slice(0, inputPath.lastIndexOf('/') + 1) + 'zoomflow.d2';
+  if (fs[library] !== standardLibrary || libraryWithoutRule === standardLibrary || !leadingImport.test(fs[inputPath])) return input;
+  // D2 resolves width precedence across imports and compiles legend edges separately.
+  if (Object.values(fs).some(text => text !== standardLibrary && /stroke-width|d2-legend/i.test(text))) return input;
+  return { ...input, fs: { ...fs, [library]: libraryWithoutRule } };
+}
 
 export class CompilerStartupError extends Error {
   constructor(cause: unknown) { super('The diagram engine could not start.', { cause }); }
@@ -28,8 +45,9 @@ export function createCompiler(load = async (signal: AbortSignal): Promise<Resou
     const [, fonts] = await Promise.all([d2.ready, diagramFonts()]);
     return { fonts, d2: {
       async compile(input, options) {
-        const result = await d2.compile(input, options);
-        separateConnectionLabels(result.diagram, result.graph);
+        const request = deferConnectorStyle(input);
+        const result = await d2.compile(request, options);
+        prepareConnections(result.diagram, result.graph, request !== input);
         return result;
       },
       render: d2.render.bind(d2),

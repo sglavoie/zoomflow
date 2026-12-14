@@ -1,5 +1,47 @@
+import { D2 } from '@d2lang/d2';
 import { expect, it, vi } from 'vitest';
 import { CompilerStartupError, createCompiler, isEngineUnavailable } from '../src/compiler';
+import { projectFileSystem } from '../src/project-files';
+
+vi.mock('../src/fonts', () => ({ diagramFonts: async () => ({}) }));
+
+it('skips the cross-board glob in the worker and matches D2 on every board', async () => {
+  const compiler = createCompiler();
+  const native = new D2();
+  try {
+    const { d2 } = await compiler.get();
+    const input = projectFileSystem('dir/main.d2', {}, `# Built with Zoomflow
+...@zoomflow
+a -> b: {target-arrowhead.shape: none}
+b <- c
+c <-> d
+d -- a
+layers.detail: {group: {a -> b: {class: zf-emphasis}}}
+scenarios.other: {a -> c}
+steps.next: {d -> b}`);
+    const expected = await native.compile(input, { layout: 'elk' });
+    const result = await d2.compile(input, { layout: 'elk' });
+    expect(result.fs['dir/zoomflow.d2']).not.toContain('(*** -> ***)[*]');
+    expect(input.fs['dir/zoomflow.d2']).toContain('(*** -> ***)[*]');
+    expect(result.diagram).toEqual(expected.diagram);
+    expect(result.graph.layers?.[0]?.edges[0]?.attributes?.style.strokeWidth).toEqual({ value: '1' });
+  } finally { compiler.dispose(); await native.dispose(); }
+});
+
+it('leaves authored widths, local libraries and scoped imports to D2', async () => {
+  const compiler = createCompiler();
+  try {
+    const { d2 } = await compiler.get();
+    const compile = (source: string, files = {}) => d2.compile(projectFileSystem('main.d2', files, source), { layout: 'elk' });
+    const custom = await compile('...@zoomflow\na -> b: {style.stroke-width: 4}');
+    expect(custom.diagram.connections[0].strokeWidth).toBe(4);
+    const local = await compile('...@zoomflow\na -> b', { 'zoomflow.d2': 'direction: right' });
+    expect(local.diagram.connections[0].strokeWidth).toBe(2);
+    const scoped = await compile('a -> b\nlayers.detail: {\n...@zoomflow\nc -> d\n}');
+    expect(scoped.diagram.connections[0].strokeWidth).toBe(2);
+    expect(scoped.diagram.layers?.[0]?.connections[0].strokeWidth).toBe(1);
+  } finally { compiler.dispose(); }
+});
 
 it('shares initialization, retries failures, and caches only successful resources', async () => {
   const resources = { d2: { compile: vi.fn(), render: vi.fn(), dispose: vi.fn() }, fonts: {} };
