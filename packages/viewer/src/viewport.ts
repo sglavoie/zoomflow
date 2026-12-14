@@ -157,7 +157,6 @@ export function createViewport(stage: HTMLElement, host: HTMLElement, clamp: typ
   }
   stage.addEventListener('zf-viewportchange', updateGrid, { capture: true, signal });
   function updateControls() {
-    updateGrid();
     const currentScale = scale();
     const zoomed = Math.abs(currentScale - 1) > zoomEpsilon;
     const offset = Boolean(base && box && (Math.abs(box.x - base.x) > zoomEpsilon || Math.abs(box.y - base.y) > zoomEpsilon));
@@ -541,7 +540,8 @@ export function createViewport(stage: HTMLElement, host: HTMLElement, clamp: typ
     stage.classList.remove('zf-panning');
     updateControls();
     resetFocus();
-    svg?.dispatchEvent(new Event('zf-viewportchange'));
+    if (svg) svg.dispatchEvent(new Event('zf-viewportchange'));
+    else stage.removeAttribute('data-canvas-grid');
     // Text-only shapes (notably Markdown) change bounds when embedded fonts replace fallback
     // glyphs. Refit only for pending faces; an edit's anchored view must stay untouched.
     const rendered = svg;
@@ -679,7 +679,12 @@ export function createViewport(stage: HTMLElement, host: HTMLElement, clamp: typ
     destroy,
     suspend,
     resume: listenToWindow,
-    setGuidance(text: string, priority = false) { guidance = text; preferGuidance = priority; updateControls(); },
+    setGuidance(text: string, priority = false) {
+      if (guidance === text && preferGuidance === priority) return;
+      guidance = text;
+      preferGuidance = priority;
+      updateControls();
+    },
     refresh() { if (activeKey) reset(); },
     checkpoint(key: string) {
       remember();

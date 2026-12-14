@@ -156,6 +156,7 @@ test.describe('with a held compiler', () => {
     await page.goto('/');
     await openFolder(page, atlas);
     await showing(page, 'index.d2');
+    await expect(page.locator('#viewer .zf-backlinks-toggle')).toHaveAttribute('aria-busy', 'false');
     await page.evaluate(() => { (window as any).atlasProbe.hold = true; });
     await page.locator('#example-picker > summary').click();
     // Start the background compiler while the foreground hold is armed. This

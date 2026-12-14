@@ -93,6 +93,26 @@ test('slow initial download explains the wait while source remains editable', as
   await expect(page.locator('.zf-stage')).toContainText('Edited during startup');
 });
 
+test('the loading indicator takes precedence over empty-board guidance', async ({ page }) => {
+  await page.goto('/'); await previewReady(page);
+  await source(page).fill(''); await previewReady(page);
+  const stage = page.locator('#viewer .zf-stage');
+  const guidance = stage.locator('.empty-board-help');
+  await expect(guidance).toBeVisible();
+
+  const now = new Date('2026-01-01T00:00:00Z');
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
+  await source(page).fill('# Still empty');
+  await expect(stage).toHaveAttribute('data-preview-state', 'loading');
+  expect(await stage.evaluate(element => getComputedStyle(element, '::after').content)).toBe('"Loading diagram…"');
+  await expect(guidance).toBeHidden();
+
+  await page.clock.resume();
+  await previewReady(page);
+  await expect(guidance).toBeVisible();
+});
+
 for (const failure of ['module', 'worker'] as const) {
   test(`retries a failed ${failure} initialization`, async ({ page }) => {
     if (failure === 'module') {

@@ -116,7 +116,13 @@ export class SourceEditor {
     this.panel.append(close, this.diagnosticList);
     parent.append(this.panel);
   }
-  get source() { return this.view.state.doc.toString(); }
+  // Canvas controls read the source for each shape. CodeMirror documents are immutable.
+  private cachedSource?: { doc: EditorState['doc']; text: string };
+  get source() {
+    const { doc } = this.view.state;
+    if (this.cachedSource?.doc !== doc) this.cachedSource = { doc, text: doc.toString() };
+    return this.cachedSource.text;
+  }
   get selection() { return this.view.state.selection.main; }
   /** `readOnly` keeps the source from being typed over, for generated documents. */
   open(key: string, source: string, reset = false, readOnly = false) {

@@ -17,14 +17,27 @@ function mount() {
   svg.getScreenCTM = () => new DOMMatrix() as unknown as SVGMatrix;
   svg.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
   const frame = vi.fn(revealBox);
-  createViewport(stage, host, clampBox, frame);
+  const viewport = createViewport(stage, host, clampBox, frame);
   const [out, amount, fit, inside] = [...host.querySelector('.zf-zoom-controls')!.children] as HTMLButtonElement[];
-  return { stage, link: stage.querySelector('a')!, frame, out, amount, fit, inside };
+  return { stage, svg, viewport, link: stage.querySelector('a')!, frame, out, amount, fit, inside };
 }
 
 afterEach(() => { document.body.replaceChildren(); });
 
 describe('createViewport', () => {
+  it('measures the grid on viewport changes only and clears it on an empty board', () => {
+    const { stage, svg, viewport } = mount();
+    const measure = vi.spyOn(svg, 'getScreenCTM');
+    viewport.setGuidance('Select a shape');
+    expect(measure).not.toHaveBeenCalled();
+    svg.dispatchEvent(new Event('zf-viewportchange'));
+    expect(measure).toHaveBeenCalledOnce();
+    expect(stage.hasAttribute('data-canvas-grid')).toBe(true);
+    svg.remove();
+    stage.dispatchEvent(new Event('zf-boardchange'));
+    expect(stage.hasAttribute('data-canvas-grid')).toBe(false);
+  });
+
   it('names the zoom level as a status', () => {
     const { amount, inside } = mount();
     expect(amount.getAttribute('role')).toBe('status');

@@ -40,6 +40,8 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await openFolder(page, fileURLToPath(new URL('../../fixtures/atlas', import.meta.url)));
   await previewReady(page);
+  // Backlinks use the same compiler. Let their initial scan finish before counting check requests.
+  await expect(page.locator('#viewer .zf-backlinks-toggle')).toHaveAttribute('aria-busy', 'false');
   await page.evaluate(() => { const probe = (window as any).projectCheckProbe; probe.inputs = []; probe.completed = []; });
 });
 

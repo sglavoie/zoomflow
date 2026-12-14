@@ -38,10 +38,7 @@ export function setupPaneBacklinks(viewer: Viewer, host: {
 }) {
   let run = 0;
 
-  function references(project: Project, path: string) {
-    const source = project.fs[path];
-    const stamp = source.includes('@') ? JSON.stringify(Object.entries(project.fs).sort(([a], [b]) => a.localeCompare(b))) : source;
-    const key = `${project.id}\n${path}`;
+  function references(project: Project, path: string, key: string, stamp: string) {
     let cached = compiled.get(key);
     if (cached?.stamp !== stamp) {
       const entry: NonNullable<typeof cached> = { stamp, result: (async () => {
@@ -55,7 +52,7 @@ export function setupPaneBacklinks(viewer: Viewer, host: {
       });
       compiled.set(key, cached = entry);
     }
-    return cached;
+    return cached.result;
   }
 
   /** Show what links to the board on view: this file's links from its latest preview at once, then other project
@@ -68,30 +65,37 @@ export function setupPaneBacklinks(viewer: Viewer, host: {
     if (!board || host.hidden() || (!project && boards.size < 2)) { viewer.setBacklinks(); return; }
     const here = targetKey(project?.inputPath ?? '', board.hash);
     const own = fileReferences(boards, project?.inputPath);
-    const others = project ? Object.keys(project.fs).filter((path) => path !== project.inputPath).sort((a, b) => a.localeCompare(b)) : [];
-    const results = new Map<string, Reference[] | Error | undefined>();
+    const files = project ? Object.entries(project.fs).sort(([a], [b]) => a.localeCompare(b)) : [];
+    const others = files.filter(([path]) => path !== project?.inputPath);
+    const results = new Map<string, Reference[] | Error>();
     let stopped = false;
     const publish = () => {
       const failed = [...results.values()].filter((value) => value instanceof Error).length;
-      const left = stopped ? 0 : others.filter((path) => !results.has(path)).length;
-      const items = [...own, ...others.flatMap((path) => { const value = results.get(path); return Array.isArray(value) ? value : []; })]
+      const left = stopped ? 0 : others.length - results.size;
+      const items = [...own, ...others.flatMap(([path]) => { const value = results.get(path); return Array.isArray(value) ? value : []; })]
         .filter((reference) => reference.target === here).map(({ entry }) => ({ label: entry.label, origin: entry.breadcrumb,
           file: entry.file !== (project?.inputPath ?? '') ? entry.file : undefined, connection: Boolean(entry.connection), activate: () => host.open(entry) }));
       viewer.setBacklinks({ board: board.name, items, pending: left ? `Checking ${plural(left, 'more file')}…` : undefined,
         note: stopped ? 'Stopped checking other files because the diagram engine was unavailable.'
           : failed ? `${plural(failed, 'file')} did not compile, so ${failed === 1 ? 'its links are' : 'their links are'} not included.` : undefined });
     };
-    for (const path of others) {
-      const { value } = references(project!, path);
-      if (value) results.set(path, value);
+    if (!project) { publish(); return; }
+    // Only read the cache here. Starting every miss would queue the whole folder ahead of the next preview.
+    let projectStamp: string | undefined;
+    const pending = [];
+    for (const [path, source] of others) {
+      const key = `${project.id}\n${path}`;
+      const stamp = source.includes('@') ? (projectStamp ??= JSON.stringify(files)) : source;
+      const cached = compiled.get(key);
+      if (cached?.stamp === stamp && cached.value) results.set(path, cached.value);
+      else pending.push({ path, key, stamp });
     }
     publish();
-    for (const path of others) {
-      if (results.has(path)) continue;
+    for (const { path, key, stamp } of pending) {
       // Give input and previews a turn between files.
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (current !== run) return;
-      try { results.set(path, await references(project!, path).result); }
+      try { results.set(path, await references(project, path, key, stamp)); }
       catch (error) {
         if (current !== run) return;
         if (isEngineUnavailable(error)) { stopped = true; publish(); return; }
@@ -103,5 +107,10 @@ export function setupPaneBacklinks(viewer: Viewer, host: {
   }
 
   for (const type of ['zf-boardchange', 'zf-activeboardchange']) viewer.stage.addEventListener(type, () => void refresh());
+  for (const type of ['zf-sourcechange', 'zf-suspend', 'zf-destroy']) viewer.stage.addEventListener(type, () => { ++run; });
+  viewer.stage.addEventListener('zf-previewstate', () => {
+    // A failed preview has no board change to replace the cancelled scan's progress.
+    if (viewer.stage.dataset.previewState === 'stale') viewer.setBacklinks();
+  });
   return { refresh };
 }

@@ -2097,6 +2097,9 @@ footer {
   text-align: center;
   line-height: 1.6;
 }
+.zf-stage[data-preview-state="loading"] > .empty-board-help {
+  display: none;
+}
 .empty-board-help p:first-child {
   font-weight: 600;
 }
