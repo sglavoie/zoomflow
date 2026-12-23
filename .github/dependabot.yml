@@ -6,6 +6,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: sunday
     groups:
       minor-and-patch:
         applies-to: version-updates
@@ -19,6 +20,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: sunday
     groups:
       # Playwright upgrades change browser builds, so review them with the visual baselines.
       playwright:
